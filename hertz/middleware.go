@@ -23,6 +23,18 @@ func SetContext(c context.Context, rc *app.RequestContext) {
 	rc.Next(c)
 }
 
+func NoRouteAndNoMethod(s *server.Hertz) {
+	s.NoRoute(func(c context.Context, ctx *app.RequestContext) {
+		_ = ctx.AbortWithError(http.StatusNotFound, errors.NotFound("route"))
+	})
+	s.NoMethod(func(c context.Context, ctx *app.RequestContext) {
+		_ = ctx.AbortWithError(
+			http.StatusMethodNotAllowed,
+			errors.WrapCK(nil, errors.CodeNotAllowed, "method"),
+		)
+	})
+}
+
 func SimpleRequestId() app.HandlerFunc { //nolint
 	return func(c context.Context, rc *app.RequestContext) {
 		reqId := rc.GetHeader("X-Request-Id")

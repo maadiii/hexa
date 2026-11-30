@@ -145,6 +145,7 @@ const (
 	CodeForbidden
 	CodeBadRequest
 	CodeBadGateway
+	CodeNotAllowed
 )
 
 // Error is an error carrying a code and a stable, machine-readable key.
