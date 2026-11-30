@@ -7,39 +7,35 @@ import (
 	"github.com/maadiii/hexa"
 )
 
-// To use this method must add SetContext func as first middleware to hertz server
-func H[
-	IN any, OUT any,
-	SVC func(*hexa.Context, IN) (OUT, error),
-](srv SVC, statusCode int) app.HandlerFunc {
-	return func(c context.Context, rc *app.RequestContext) {
-		ctx, _ := c.(*hexa.Context)
-
-		req, err := bind[IN](rc)
-		if err != nil {
-			return
-		}
-
-		out, err := callSvc(ctx, srv, req, rc)
-		if err != nil {
-			return
-		}
-
-		rc.JSON(statusCode, out)
-	}
+type Mapper[DI, DO, SI, SO any] interface {
+	ToDomain(DI) SI
+	FromDomain(SO) DO
 }
 
-func callSvc[
-	IN any, OUT any,
-	SRV func(*hexa.Context, IN) (OUT, error),
-](ctx *hexa.Context, srv SRV, req IN, rc *app.RequestContext) (OUT, error) {
-	out, err := srv(ctx, req)
-	if err != nil {
-		_ = rc.Error(err)
-		rc.Abort()
-	}
+// To use this method must add SetContext func as first middleware to hertz server
+func H[
+	DI, DO, SI, SO any,
+	M Mapper[DI, DO, SI, SO],
+	SVC func(*hexa.Context, SI) (SO, error),
+](svc SVC, mp M, statusCode int) app.HandlerFunc {
+	return func(c context.Context, rc *app.RequestContext) {
+		di, err := bind[DI](rc)
+		if err != nil {
+			return
+		}
 
-	return out, err
+		ctx, _ := c.(*hexa.Context)
+		si := mp.ToDomain(di)
+		so, err := svc(ctx, si)
+		if err != nil {
+			_ = rc.Error(err)
+			rc.Abort()
+
+			return
+		}
+
+		rc.JSON(statusCode, mp.FromDomain(so))
+	}
 }
 
 func bind[T any](rc *app.RequestContext) (T, error) {
