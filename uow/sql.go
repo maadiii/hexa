@@ -27,7 +27,7 @@ func (u *uowsql[R]) Do(ctx *hexa.Context, fn func(*hexa.Context, R) error, opts 
 
 	defer rollbackOnPanic(tx.Rollback)
 
-	if err := fn(ctx, u.constructor(tx)); err != nil {
+	if err := retry(ctx, u.constructor(tx), fn); err != nil {
 		rollbackError := tx.Rollback()
 		if rollbackError != nil {
 			return errors.Join(err, rollbackError)

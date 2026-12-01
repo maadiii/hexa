@@ -28,7 +28,7 @@ func (u *uowGorm[R]) Do(ctx *hexa.Context, fn func(*hexa.Context, R) error, opts
 
 	defer rollbackOnPanic(func() error { return tx.Rollback().Error })
 
-	if err := fn(ctx, u.constructor(tx)); err != nil {
+	if err := retry(ctx, u.constructor(tx), fn); err != nil {
 		rollbackError := tx.Rollback().Error
 		if rollbackError != nil {
 			return errors.Join(err, rollbackError)
