@@ -17,7 +17,7 @@ type uowsql[R any] struct {
 	constructor func(tx *sql.Tx) R
 }
 
-func (u *uowsql[R]) Do(ctx *hexa.Context, fn func(*hexa.Context, R) error, opts ...*TxOptions) error {
+func (u *uowsql[R]) Do(ctx *hexa.Context, fn func(*hexa.Context, R) error, opts ...TxOptions) error {
 	txOpts := ConvertSqlTxOptions(opts...)
 
 	tx, err := u.db.BeginTx(ctx.Context, txOpts)
@@ -39,7 +39,7 @@ func (u *uowsql[R]) Do(ctx *hexa.Context, fn func(*hexa.Context, R) error, opts 
 	return tx.Commit()
 }
 
-func (u *uowsql[R]) Begin(ctx *hexa.Context, opts ...*TxOptions) (c *hexa.Context, r R, err error) { //nolint
+func (u *uowsql[R]) Begin(ctx *hexa.Context, opts ...TxOptions) (c *hexa.Context, r R, err error) { //nolint
 	txOpts := ConvertSqlTxOptions(opts...)
 
 	tx, err := u.db.BeginTx(ctx.Context, txOpts)
@@ -81,8 +81,8 @@ func (u *uowsql[R]) SavePoint(ctx *hexa.Context, name string) error {
 	return err
 }
 
-func ConvertSqlTxOptions(opts ...*TxOptions) *sql.TxOptions {
-	if len(opts) == 0 || opts[0] == nil {
+func ConvertSqlTxOptions(opts ...TxOptions) *sql.TxOptions {
+	if len(opts) == 0 {
 		return nil
 	}
 

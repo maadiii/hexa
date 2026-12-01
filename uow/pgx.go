@@ -19,7 +19,7 @@ type uowPgx[R any] struct {
 	constructor func(tx pgx.Tx) R
 }
 
-func (u *uowPgx[R]) Do(ctx *hexa.Context, fn func(*hexa.Context, R) error, opts ...*TxOptions) error {
+func (u *uowPgx[R]) Do(ctx *hexa.Context, fn func(*hexa.Context, R) error, opts ...TxOptions) error {
 	txOpts := ConvertPgxTxOptions(opts...)
 
 	tx, err := u.pool.BeginTx(ctx.Context, txOpts)
@@ -41,7 +41,7 @@ func (u *uowPgx[R]) Do(ctx *hexa.Context, fn func(*hexa.Context, R) error, opts 
 	return tx.Commit(ctx)
 }
 
-func (u *uowPgx[R]) Begin(ctx *hexa.Context, opts ...*TxOptions) (c *hexa.Context, r R, err error) { //nolint
+func (u *uowPgx[R]) Begin(ctx *hexa.Context, opts ...TxOptions) (c *hexa.Context, r R, err error) { //nolint
 	txOpts := ConvertPgxTxOptions(opts...)
 
 	tx, err := u.pool.BeginTx(ctx.Context, txOpts)
@@ -83,10 +83,10 @@ func (u *uowPgx[R]) SavePoint(ctx *hexa.Context, name string) error {
 	return err
 }
 
-func ConvertPgxTxOptions(opts ...*TxOptions) pgx.TxOptions {
+func ConvertPgxTxOptions(opts ...TxOptions) pgx.TxOptions {
 	var pgxOpts pgx.TxOptions
 
-	if len(opts) == 0 || opts[0] == nil {
+	if len(opts) == 0 {
 		pgxOpts.AccessMode = pgx.ReadWrite
 
 		return pgxOpts
@@ -106,11 +106,7 @@ func ConvertPgxTxOptions(opts ...*TxOptions) pgx.TxOptions {
 	return pgxOpts
 }
 
-func ChooseAccessMode(opts *TxOptions) pgx.TxAccessMode {
-	if opts == nil {
-		return pgx.ReadWrite
-	}
-
+func ChooseAccessMode(opts TxOptions) pgx.TxAccessMode {
 	if opts.ReadOnly {
 		return pgx.ReadOnly
 	}

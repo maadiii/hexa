@@ -18,7 +18,7 @@ type uowGorm[R any] struct {
 	constructor func(tx *gorm.DB) R
 }
 
-func (u *uowGorm[R]) Do(ctx *hexa.Context, fn func(*hexa.Context, R) error, opts ...*TxOptions) error {
+func (u *uowGorm[R]) Do(ctx *hexa.Context, fn func(*hexa.Context, R) error, opts ...TxOptions) error {
 	txOpts := ConvertGormTxOptions(opts...)
 
 	tx := u.db.WithContext(ctx.Context).Begin(txOpts)
@@ -40,7 +40,7 @@ func (u *uowGorm[R]) Do(ctx *hexa.Context, fn func(*hexa.Context, R) error, opts
 	return tx.Commit().Error
 }
 
-func (u *uowGorm[R]) Begin(ctx *hexa.Context, opts ...*TxOptions) (c *hexa.Context, r R, err error) { //nolint
+func (u *uowGorm[R]) Begin(ctx *hexa.Context, opts ...TxOptions) (c *hexa.Context, r R, err error) { //nolint
 	txOpts := ConvertGormTxOptions(opts...)
 
 	tx := u.db.WithContext(ctx).Begin(txOpts)
@@ -80,6 +80,6 @@ func (u *uowGorm[R]) SavePoint(ctx *hexa.Context, name string) error {
 	return tx.Exec(savepointStatement(name)).Error
 }
 
-func ConvertGormTxOptions(opts ...*TxOptions) *sql.TxOptions {
+func ConvertGormTxOptions(opts ...TxOptions) *sql.TxOptions {
 	return ConvertSqlTxOptions(opts...)
 }

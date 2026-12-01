@@ -208,7 +208,7 @@ func TestGormDo_WithTxOptions(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectExec("INSERT INTO users").WithArgs("TxOpts").WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
-	opts := &uow.TxOptions{
+	opts := uow.TxOptions{
 		Isolation: uow.LevelDefault,
 		ReadOnly:  false,
 	}
@@ -349,7 +349,7 @@ func TestGormBegin_WithTxOptions(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectExec("INSERT INTO users").WithArgs("TxOptsUser").WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
-	opts := &uow.TxOptions{
+	opts := uow.TxOptions{
 		Isolation: uow.LevelSerializable,
 		ReadOnly:  false,
 	}
@@ -887,7 +887,7 @@ func TestGormIntegration_DoVsManualBeginCommit_ProducesSameResult(t *testing.T) 
 func TestConvertGormTxOptions_NilOptions(t *testing.T) {
 	t.Parallel()
 
-	opts := uow.ConvertGormTxOptions(nil)
+	opts := uow.ConvertGormTxOptions()
 
 	if opts != nil {
 		t.Fatalf("expected nil options for nil input, got %v", opts)
@@ -926,7 +926,7 @@ func TestConvertGormTxOptions_IsolationLevels(t *testing.T) { //nolint:dupl
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			opts := uow.ConvertGormTxOptions(&uow.TxOptions{Isolation: tc.sqlLevel})
+			opts := uow.ConvertGormTxOptions(uow.TxOptions{Isolation: tc.sqlLevel})
 
 			if opts == nil {
 				t.Fatalf("expected non-nil options for isolation %v", tc.sqlLevel)
@@ -942,7 +942,7 @@ func TestConvertGormTxOptions_IsolationLevels(t *testing.T) { //nolint:dupl
 func TestConvertGormTxOptions_DefaultIsolationLevel(t *testing.T) {
 	t.Parallel()
 
-	opts := uow.ConvertGormTxOptions(&uow.TxOptions{Isolation: uow.IsolationLevel(999)})
+	opts := uow.ConvertGormTxOptions(uow.TxOptions{Isolation: uow.IsolationLevel(999)})
 
 	if opts == nil {
 		t.Fatalf("expected non-nil options, got nil")
@@ -968,7 +968,7 @@ func TestConvertGormTxOptions_ReadOnly(t *testing.T) { //nolint:dupl
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			opts := uow.ConvertGormTxOptions(&uow.TxOptions{
+			opts := uow.ConvertGormTxOptions(uow.TxOptions{
 				Isolation: uow.LevelSerializable,
 				ReadOnly:  tc.readOnly,
 			})

@@ -10,8 +10,8 @@ import (
 
 // UoW is a unit of work over a repository of type R.
 type UoW[R any] interface {
-	Do(ctx *hexa.Context, fn func(ctx *hexa.Context, repo R) error, opts ...*TxOptions) error
-	Begin(ctx *hexa.Context, opts ...*TxOptions) (*hexa.Context, R, error)
+	Do(ctx *hexa.Context, fn func(ctx *hexa.Context, repo R) error, opts ...TxOptions) error
+	Begin(ctx *hexa.Context, opts ...TxOptions) (*hexa.Context, R, error)
 	SavePoint(ctx *hexa.Context, name string) error
 	Commit(ctx *hexa.Context) error
 	Rollback(ctx *hexa.Context) error
