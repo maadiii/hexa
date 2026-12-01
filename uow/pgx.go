@@ -29,7 +29,7 @@ func (u *uowPgx[R]) Do(ctx *hexa.Context, fn func(*hexa.Context, R) error, opts 
 
 	defer rollbackOnPanic(func() error { return tx.Rollback(ctx) })
 
-	if err := fn(ctx, u.constructor(tx)); err != nil {
+	if err = retry(ctx, u.constructor(tx), fn); err != nil {
 		rollBackError := tx.Rollback(ctx.Context)
 		if rollBackError != nil {
 			return errors.Join(err, rollBackError)

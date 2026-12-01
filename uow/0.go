@@ -2,10 +2,16 @@ package uow
 
 import (
 	"fmt"
+	"math/rand/v2"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/lib/pq"
 	"github.com/maadiii/hexa"
+	"github.com/maadiii/hexa/errors"
 )
 
 // UoW is a unit of work over a repository of type R.
@@ -91,4 +97,46 @@ type TxOptions struct {
 	// If zero, the driver or database's default level is used.
 	Isolation IsolationLevel
 	ReadOnly  bool
+}
+
+const (
+	maxAttempts   = 5
+	globalBackoff = 10 * time.Millisecond
+)
+
+func retry[R any](ctx *hexa.Context, r R, fn func(*hexa.Context, R) error) error {
+	backoff := globalBackoff
+
+	for attempt := 1; ; attempt++ {
+		err := fn(ctx, r)
+		if err == nil || !retryable(err) {
+			return err
+		}
+		if attempt == maxAttempts {
+			return fmt.Errorf("gave up after %d attempts: %w", attempt, err)
+		}
+		// Full jitter: wait a random time up to backoff, so transactions that
+		// just collided don't all come back at the same moment, and collide
+		// again. The ceiling doubles after attempt.
+		select {
+		case <-time.After(rand.N(backoff)):
+		case <-ctx.Done():
+			return err
+		}
+		backoff *= 2
+	}
+}
+
+func retryable(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	if ok {
+		return slices.Contains([]string{"40001", "40P01"}, pgErr.Code)
+	}
+
+	pqErr, ok := errors.AsType[*pq.Error](err)
+	if ok {
+		return slices.Contains([]string{"40001", "40P01"}, string(pqErr.Code))
+	}
+
+	return false
 }
