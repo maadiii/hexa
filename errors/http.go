@@ -45,7 +45,7 @@ func ErrorHandler(devMode bool) app.HandlerFunc {
 		appErr := lastCodedError(rc.Errors)
 		res := map[string]any{"KEY": appErr.key}
 		if appErr.code == CodeInternal {
-			res["KEY"] = http.StatusText(http.StatusInternalServerError)
+			res["KEY"] = makeErrorKey(http.StatusText(http.StatusInternalServerError))
 		}
 		if devMode {
 			res["VERBOSE"] = fmt.Sprintf("%+v", appErr.error)
