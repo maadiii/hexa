@@ -2,37 +2,68 @@ package uow
 
 import (
 	"context"
-	"errors"
+	"math/rand/v2"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/maadiii/hexa"
+	"github.com/maadiii/hexa/errors"
 )
 
-var ErrTransactionNotFound = errors.New("no transaction found in context")
-
-func NewPgx[R any](pool PgxPool, constructor func(pgx.Tx) R) UoW[R] {
-	return &uowPgx[R]{pool, constructor}
+type Pgx struct {
+	pool       *pgxpool.Pool
+	maxRetries int
 }
 
-type uowPgx[R any] struct {
-	pool        PgxPool
-	constructor func(tx pgx.Tx) R
-}
-
-func (u *uowPgx[R]) Do(ctx *hexa.Context, fn func(*hexa.Context, R) error, opts ...TxOptions) error {
-	txOpts := ConvertPgxTxOptions(opts...)
-
-	tx, err := u.pool.BeginTx(ctx.Context, txOpts)
-	if err != nil {
-		return err
+func NewPgx(pool *pgxpool.Pool, opts ...PgxOption) *Pgx {
+	p := &Pgx{pool, 3}
+	for _, o := range opts {
+		o(p)
 	}
 
-	defer rollbackOnPanic(func() error { return tx.Rollback(ctx) })
+	return p
+}
 
-	if err = retry(ctx, u.constructor(tx), fn); err != nil {
-		rollBackError := tx.Rollback(ctx.Context)
-		if rollBackError != nil {
-			return errors.Join(err, rollBackError)
+func (p *Pgx) Do(ctx *hexa.Context, fn func(*hexa.Context) error, opts ...TxOptions) error {
+	if tx, ok := ctx.Value(CtxTxKey{}).(pgx.Tx); ok && tx != nil {
+		return fn(ctx)
+	}
+
+	txOpts := convertPgxTxOptions(opts...)
+
+	for attemp := 0; ; attemp++ {
+		err := p.once(ctx, fn, txOpts)
+		if err == nil || attemp >= p.maxRetries || !isRetryable(err) {
+			return err
+		}
+		if waitErr := backoff(ctx, attemp); waitErr != nil {
+			return err
+		}
+	}
+}
+
+func (p *Pgx) once(ctx *hexa.Context, fn func(*hexa.Context) error, txOpts pgx.TxOptions) (err error) {
+	tx, err := p.pool.BeginTx(ctx, txOpts)
+	if err != nil {
+		return
+	}
+
+	parent := ctx.Context
+	ctx.Context = context.WithValue(parent, CtxTxKey{}, tx)
+	defer func() { ctx.Context = parent }()
+
+	defer func() {
+		if r := recover(); r != nil {
+			_ = rollback(tx)
+			panic(r)
+		}
+	}()
+
+	if err = fn(ctx); err != nil {
+		if rbErr := rollback(tx); rbErr != nil {
+			return errors.Join(err, rbErr)
 		}
 
 		return err
@@ -41,82 +72,59 @@ func (u *uowPgx[R]) Do(ctx *hexa.Context, fn func(*hexa.Context, R) error, opts 
 	return tx.Commit(ctx)
 }
 
-func (u *uowPgx[R]) Begin(ctx *hexa.Context, opts ...TxOptions) (c *hexa.Context, r R, err error) { //nolint
-	txOpts := ConvertPgxTxOptions(opts...)
+func rollback(tx pgx.Tx) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second) //nolint
+	defer cancel()
 
-	tx, err := u.pool.BeginTx(ctx.Context, txOpts)
-	if err != nil {
-		return
-	}
-
-	ctx.Context = context.WithValue(ctx.Context, CtxTxKey{}, tx)
-
-	return ctx, u.constructor(tx), nil
+	return tx.Rollback(ctx)
 }
 
-func (u *uowPgx[R]) Commit(ctx *hexa.Context) error {
-	tx, ok := ctx.Value(CtxTxKey{}).(pgx.Tx)
-	if !ok || tx == nil {
-		return ErrTransactionNotFound
+func isRetryable(err error) bool {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return pgErr.Code == "40001" || pgErr.Code == "40P01"
 	}
 
-	return tx.Commit(ctx.Context)
+	return false
 }
 
-func (u *uowPgx[R]) Rollback(ctx *hexa.Context) error {
-	tx, ok := ctx.Value(CtxTxKey{}).(pgx.Tx)
-	if !ok || tx == nil {
-		return ErrTransactionNotFound
+func backoff(ctx context.Context, attempt int) error {
+	d := time.Duration(attempt+1)*10*time.Millisecond +
+		time.Duration(rand.IntN(10))*time.Millisecond
+	select {
+	case <-time.After(d):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
-
-	return tx.Rollback(ctx.Context)
 }
 
-func (u *uowPgx[R]) SavePoint(ctx *hexa.Context, name string) error {
-	tx, ok := ctx.Value(CtxTxKey{}).(pgx.Tx)
-	if !ok || tx == nil {
-		return ErrTransactionNotFound
-	}
+type PgxOption func(*Pgx)
 
-	_, err := tx.Exec(ctx.Context, savepointStatement(name))
+// WithMaxRetries: max retries of 40001 and 40P01
+func WithMaxRetries(n int) PgxOption { return func(p *Pgx) { p.maxRetries = n } }
 
-	return err
-}
-
-func ConvertPgxTxOptions(opts ...TxOptions) pgx.TxOptions {
-	var pgxOpts pgx.TxOptions
-
+func convertPgxTxOptions(opts ...TxOptions) pgx.TxOptions {
 	if len(opts) == 0 {
-		pgxOpts.AccessMode = pgx.ReadWrite
-
-		return pgxOpts
+		return pgx.TxOptions{}
 	}
+	o := opts[0]
 
-	switch opts[0].Isolation { //nolint: exhaustive
-	case LevelRepeatableRead:
-		pgxOpts.IsoLevel = pgx.RepeatableRead
+	var iso pgx.TxIsoLevel
+	switch o.Isolation {
 	case LevelSerializable:
-		pgxOpts.IsoLevel = pgx.Serializable
-	default:
-		pgxOpts.IsoLevel = pgx.ReadCommitted
+		iso = pgx.Serializable
+	case LevelRepeatableRead:
+		iso = pgx.RepeatableRead
+	case LevelReadCommitted:
+		iso = pgx.ReadCommitted
+	case LevelReadUncommitted:
+		iso = pgx.ReadUncommitted
 	}
 
-	pgxOpts.AccessMode = ChooseAccessMode(opts[0])
+	mode := pgx.ReadWrite
+	if o.ReadOnly {
+		mode = pgx.ReadOnly
+	}
 
-	return pgxOpts
+	return pgx.TxOptions{IsoLevel: iso, AccessMode: mode}
 }
-
-func ChooseAccessMode(opts TxOptions) pgx.TxAccessMode {
-	if opts.ReadOnly {
-		return pgx.ReadOnly
-	}
-
-	return pgx.ReadWrite
-}
-
-type (
-	CtxTxKey struct{}
-	PgxPool  interface {
-		BeginTx(ctx context.Context, txOptions pgx.TxOptions) (pgx.Tx, error)
-	}
-)

@@ -1,26 +1,66 @@
 package uow
 
 import (
+	"context"
 	"fmt"
-	"math/rand/v2"
-	"slices"
 	"strconv"
-	"strings"
-	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/lib/pq"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/maadiii/hexa"
-	"github.com/maadiii/hexa/errors"
 )
 
-// UoW is a unit of work over a repository of type R.
-type UoW[R any] interface {
-	Do(ctx *hexa.Context, fn func(ctx *hexa.Context, repo R) error, opts ...TxOptions) error
-	Begin(ctx *hexa.Context, opts ...TxOptions) (*hexa.Context, R, error)
-	SavePoint(ctx *hexa.Context, name string) error
-	Commit(ctx *hexa.Context) error
-	Rollback(ctx *hexa.Context) error
+func Wrap[I, O any](
+	t Transactor,
+	fn func(*hexa.Context, I) (O, error),
+	opts ...TxOptions,
+) func(*hexa.Context, I) (O, error) {
+	return func(ctx *hexa.Context, in I) (o O, err error) {
+		err = t.Do(ctx, func(ctx *hexa.Context) (e error) {
+			o, e = fn(ctx, in)
+
+			return
+		}, opts...)
+
+		return
+	}
+}
+
+type Transactor interface {
+	Do(ctx *hexa.Context, fn func(*hexa.Context) error, opts ...TxOptions) error
+}
+
+type DBTX interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+type CtxTxKey struct{}
+
+type CtxDB struct{ pool *pgxpool.Pool }
+
+func NewCtxDB(pool *pgxpool.Pool) CtxDB { return CtxDB{pool} }
+
+func (d CtxDB) pick(ctx context.Context) DBTX {
+	if tx, ok := ctx.Value(CtxTxKey{}).(pgx.Tx); ok && tx != nil {
+		return tx
+	}
+
+	return d.pool
+}
+
+func (d CtxDB) Exec(ctx context.Context, q string, a ...any) (pgconn.CommandTag, error) {
+	return d.pick(ctx).Exec(ctx, q, a...)
+}
+
+func (d CtxDB) Query(ctx context.Context, q string, a ...any) (pgx.Rows, error) {
+	return d.pick(ctx).Query(ctx, q, a...)
+}
+
+func (d CtxDB) QueryRow(ctx context.Context, q string, a ...any) pgx.Row {
+	return d.pick(ctx).QueryRow(ctx, q, a...)
 }
 
 // IsolationLevel is the transaction isolation level used in [TxOptions].
@@ -67,30 +107,6 @@ func (i IsolationLevel) String() string {
 
 var _ fmt.Stringer = LevelDefault
 
-const savepoint = "SAVEPOINT"
-
-// rollbackOnPanic rolls the transaction back when the surrounding function
-// panics and re-panics so the caller still sees the original failure. It does
-// nothing when the function returns normally, including after a failed commit.
-func rollbackOnPanic(rollback func() error) {
-	if p := recover(); p != nil {
-		_ = rollback()
-		panic(p)
-	}
-}
-
-// savepointStatement builds a SAVEPOINT statement for name. A savepoint name
-// cannot be passed as a query parameter, so it is quoted as a SQL identifier;
-// that keeps names containing quotes, semicolons or comments from changing the
-// meaning of the statement.
-func savepointStatement(name string) string {
-	return savepoint + " " + quoteIdentifier(name)
-}
-
-func quoteIdentifier(name string) string {
-	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
-}
-
 // TxOptions holds the transaction options to be used in [DB.BeginTx].
 type TxOptions struct {
 	// Isolation is the transaction isolation level.
@@ -99,44 +115,10 @@ type TxOptions struct {
 	ReadOnly  bool
 }
 
-const (
-	maxAttempts   = 5
-	globalBackoff = 10 * time.Millisecond
-)
+func Serializable() TxOptions { return TxOptions{Isolation: LevelSerializable} }
+func ReadOnly() TxOptions     { return TxOptions{ReadOnly: true} }
+func InTx(ctx context.Context) bool {
+	tx, ok := ctx.Value(CtxTxKey{}).(pgx.Tx)
 
-func retry[R any](ctx *hexa.Context, r R, fn func(*hexa.Context, R) error) error {
-	backoff := globalBackoff
-
-	for attempt := 1; ; attempt++ {
-		err := fn(ctx, r)
-		if err == nil || !retryable(err) {
-			return err
-		}
-		if attempt == maxAttempts {
-			return fmt.Errorf("gave up after %d attempts: %w", attempt, err)
-		}
-		// Full jitter: wait a random time up to backoff, so transactions that
-		// just collided don't all come back at the same moment, and collide
-		// again. The ceiling doubles after attempt.
-		select {
-		case <-time.After(rand.N(backoff)):
-		case <-ctx.Done():
-			return err
-		}
-		backoff *= 2
-	}
-}
-
-func retryable(err error) bool {
-	pgErr, ok := errors.AsType[*pgconn.PgError](err)
-	if ok {
-		return slices.Contains([]string{"40001", "40P01"}, pgErr.Code)
-	}
-
-	pqErr, ok := errors.AsType[*pq.Error](err)
-	if ok {
-		return slices.Contains([]string{"40001", "40P01"}, string(pqErr.Code))
-	}
-
-	return false
+	return ok && tx != nil
 }

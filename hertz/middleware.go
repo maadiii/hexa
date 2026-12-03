@@ -12,6 +12,7 @@ import (
 	"github.com/go-playground/validator/v10"
 	"github.com/maadiii/hexa"
 	"github.com/maadiii/hexa/errors"
+	"github.com/maadiii/hexa/idempotency"
 	"go.uber.org/zap"
 )
 
@@ -87,16 +88,9 @@ func SimpleRequestId() app.HandlerFunc { //nolint
 
 func AccessLog(logger *zap.Logger) app.HandlerFunc {
 	return func(c context.Context, rc *app.RequestContext) {
-		rc.Next(c)
-
-		if rc.Response.StatusCode() < http.StatusBadRequest {
-			return
-		}
-
 		ctx, _ := c.(*hexa.Context)
-		ctx.Logger = logger
 
-		fields := []zap.Field{
+		ctx.Logger = logger.With([]zap.Field{
 			zap.String("method", string(rc.Method())),
 			zap.String("path", string(rc.URI().Path())),
 			zap.String("route", rc.FullPath()),
@@ -104,16 +98,34 @@ func AccessLog(logger *zap.Logger) app.HandlerFunc {
 			zap.String("request_id", ctx.RequestID),
 			zap.String("user_id", ctx.Identity.UserID),
 			zap.String("client_ip", rc.ClientIP()),
+		}...)
+
+		rc.Next(c)
+
+		if rc.Response.StatusCode() < http.StatusBadRequest {
+			return
 		}
 
-		fields = append(fields, zap.Error(rc.Errors[len(rc.Errors)-1].Unwrap()))
+		l := zap.Error(rc.Errors[len(rc.Errors)-1].Unwrap())
 		status := rc.Response.StatusCode()
+
 		switch {
 		case status >= http.StatusInternalServerError:
-			logger.Error("api call failed", fields...)
+			ctx.Logger.Error("api call failed", l)
 		case status >= http.StatusBadRequest:
-			logger.Warn("api call rejected", fields...)
+			ctx.Logger.Warn("api call rejected", l)
 		}
+	}
+}
+
+func Idempotent() app.HandlerFunc {
+	return func(c context.Context, rc *app.RequestContext) {
+		if k := string(rc.GetHeader("Idempotency-Key")); k != "" && len(k) <= 255 {
+			if hc, ok := c.(*hexa.Context); ok {
+				hc.Context = idempotency.WithKey(hc.Context, k)
+			}
+		}
+		rc.Next(c)
 	}
 }
 
