@@ -3,12 +3,13 @@ package idempotency
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/maadiii/hexa/idempotency/idemdb"
 )
 
 type pgStore struct{ q idemdb.Querier }
 
-func NewPgStore(q idemdb.Querier) Store { return &pgStore{q} }
+func NewPgStore(pool *pgxpool.Pool) Store { return &pgStore{idemdb.New(pool)} }
 
 func (p *pgStore) Claim(ctx context.Context, scope, key string, hash []byte) (bool, error) {
 	n, err := p.q.ClaimKey(ctx, idemdb.ClaimKeyParams{Scope: scope, Key: key, RequestHash: hash})
