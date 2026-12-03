@@ -56,7 +56,7 @@ func Wrap[I, O any](
 
 		raw, err := json.Marshal(out)
 		if err != nil {
-			return out, err
+			return out, errors.Wrap(err)
 		}
 
 		return out, s.Complete(ctx.Context, scope, key, raw)
