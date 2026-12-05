@@ -12,10 +12,10 @@ type Context struct {
 
 	RequestID string
 
-	Identity    Identity
-	Logger      *zap.Logger
-	Idempotency Idempotency
-	Tx          pgx.Tx
+	Identity       Identity
+	Logger         *zap.Logger
+	IdempotencyKey string
+	Tx             pgx.Tx
 }
 
 type (
@@ -27,27 +27,4 @@ type Identity struct {
 	UserID      string
 	Roles       Role
 	Permissions Permissions
-}
-
-type Idempotency struct {
-	Key      IdempotencyKey
-	Response IdempotencyResponse
-}
-
-type IdempotencyKey struct {
-	Scope       string
-	Value       string
-	Fingerprint []byte
-}
-
-type IdempotencyResponse struct {
-	Status   int
-	Body     []byte
-	Replayed bool
-}
-
-type CachedIdempotencyResponse struct {
-	Fingerprint []byte `json:"fingerprint"`
-	Status      int    `json:"status"`
-	Body        []byte `json:"body"`
 }

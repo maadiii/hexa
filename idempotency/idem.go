@@ -11,7 +11,7 @@ import (
 	"github.com/maadiii/hexa/uow"
 )
 
-func Wrap[I, O any](
+func Wrap[I, O any]( //nolint
 	s Store, caller CallerFn,
 	scope string,
 	fn func(*hexa.Context, I) (O, error),
@@ -28,8 +28,7 @@ func Wrap[I, O any](
 			return out, errors.Unauthorized()
 		}
 
-		key := KeyFrom(ctx.Context)
-		if key == "" {
+		if ctx.IdempotencyKey == "" {
 			if cfg.optinal {
 				return fn(ctx, in)
 			}
@@ -46,13 +45,19 @@ func Wrap[I, O any](
 			return out, err
 		}
 
-		claimed, err := s.Claim(ctx.Context, scope, ownerID, key, hash)
+		claimed, err := s.Claim(
+			ctx.Context, scope, ownerID,
+			ctx.IdempotencyKey, hash,
+		)
 		if err != nil {
 			return out, err
 		}
 
 		if !claimed {
-			return replay[O](ctx.Context, s, scope, ownerID, key, hash)
+			return replay[O](
+				ctx.Context, s, scope, ownerID,
+				ctx.IdempotencyKey, hash,
+			)
 		}
 
 		if out, err = fn(ctx, in); err != nil {
@@ -64,7 +69,10 @@ func Wrap[I, O any](
 			return out, errors.Wrap(err)
 		}
 
-		return out, s.Complete(ctx.Context, scope, ownerID, key, raw)
+		return out, s.Complete(
+			ctx.Context, scope, ownerID,
+			ctx.IdempotencyKey, raw,
+		)
 	}
 }
 

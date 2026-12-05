@@ -8,10 +8,6 @@ import (
 
 type ctxKey struct{}
 
-func WithKey(ctx context.Context, key string) context.Context {
-	return context.WithValue(ctx, ctxKey{}, key)
-}
-
 func KeyFrom(ctx context.Context) string {
 	k, _ := ctx.Value(ctxKey{}).(string)
 

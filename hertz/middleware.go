@@ -12,7 +12,6 @@ import (
 	"github.com/go-playground/validator/v10"
 	"github.com/maadiii/hexa"
 	"github.com/maadiii/hexa/errors"
-	"github.com/maadiii/hexa/idempotency"
 	"go.uber.org/zap"
 )
 
@@ -120,11 +119,31 @@ func AccessLog(logger *zap.Logger) app.HandlerFunc {
 
 func Idempotent() app.HandlerFunc {
 	return func(c context.Context, rc *app.RequestContext) {
-		if k := string(rc.GetHeader("Idempotency-Key")); k != "" && len(k) <= 255 {
-			if hc, ok := c.(*hexa.Context); ok {
-				hc.Context = idempotency.WithKey(hc.Context, k)
-			}
+		k := string(rc.GetHeader("Idempotency-Key"))
+		if k == "" {
+			err := errors.WrapCK(
+				nil, errors.CodeBadRequest, "required Idempotency-Key header",
+			)
+
+			_ = rc.AbortWithError(errors.StatusOf(err), err)
+
+			return
 		}
+
+		if len(k) > 255 { //nolint
+			err := errors.WrapCK(
+				nil, errors.CodeBadRequest, "invalid Idempotency-Key header",
+			)
+
+			_ = rc.AbortWithError(errors.StatusOf(err), err)
+
+			return
+
+		}
+
+		hc, _ := c.(*hexa.Context)
+		hc.IdempotencyKey = k
+
 		rc.Next(c)
 	}
 }
