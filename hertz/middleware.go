@@ -48,7 +48,7 @@ func SimpleRequestId() app.HandlerFunc { //nolint
 
 		if len(reqId) == 0 {
 			reqId := rand.Text()
-			rc.Header("X-Request-Id", reqId)
+			rc.Request.SetHeader("X-Request-Id", reqId)
 			ctx, _ := c.(*hexa.Context)
 			ctx.RequestID = reqId
 
@@ -67,7 +67,7 @@ func SimpleRequestId() app.HandlerFunc { //nolint
 			case ch == '-' || ch == '_':
 			default:
 				id := string(reqId)
-				rc.Header("X-Request-Id", id)
+				rc.Request.SetHeader("X-Request-Id", id)
 				ctx, _ := c.(*hexa.Context)
 				ctx.RequestID = id
 				_ = rc.AbortWithError(http.StatusBadRequest, err)
@@ -77,7 +77,7 @@ func SimpleRequestId() app.HandlerFunc { //nolint
 		}
 
 		id := string(reqId)
-		rc.Header("X-Request-Id", id)
+		rc.Request.SetHeader("X-Request-Id", id)
 		ctx, _ := c.(*hexa.Context)
 		ctx.RequestID = id
 
