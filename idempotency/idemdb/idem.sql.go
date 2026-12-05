@@ -10,19 +10,25 @@ import (
 )
 
 const claimKey = `-- name: ClaimKey :execrows
-INSERT INTO idempotency_keys (scope, key, request_hash)
-VALUES ($1, $2, $3)
-ON CONFLICT (scope, key) DO NOTHING
+INSERT INTO idempotency_keys (scope, owner_id, key, request_hash)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (scope, owner_id, key) DO NOTHING
 `
 
 type ClaimKeyParams struct {
 	Scope       string
+	OwnerID     string
 	Key         string
 	RequestHash []byte
 }
 
 func (q *Queries) ClaimKey(ctx context.Context, arg ClaimKeyParams) (int64, error) {
-	result, err := q.db.Exec(ctx, claimKey, arg.Scope, arg.Key, arg.RequestHash)
+	result, err := q.db.Exec(ctx, claimKey,
+		arg.Scope,
+		arg.OwnerID,
+		arg.Key,
+		arg.RequestHash,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -31,28 +37,35 @@ func (q *Queries) ClaimKey(ctx context.Context, arg ClaimKeyParams) (int64, erro
 
 const completeKey = `-- name: CompleteKey :exec
 UPDATE idempotency_keys SET response = $1
-WHERE scope = $2 AND key = $3
+WHERE scope = $2 AND owner_id = $3 AND key = $4
 `
 
 type CompleteKeyParams struct {
 	Response []byte
 	Scope    string
+	OwnerID  string
 	Key      string
 }
 
 func (q *Queries) CompleteKey(ctx context.Context, arg CompleteKeyParams) error {
-	_, err := q.db.Exec(ctx, completeKey, arg.Response, arg.Scope, arg.Key)
+	_, err := q.db.Exec(ctx, completeKey,
+		arg.Response,
+		arg.Scope,
+		arg.OwnerID,
+		arg.Key,
+	)
 	return err
 }
 
 const getKey = `-- name: GetKey :one
 SELECT request_hash, response FROM idempotency_keys
-WHERE scope = $1 AND key = $2
+WHERE scope = $1 AND owner_id = $2 AND key = $3
 `
 
 type GetKeyParams struct {
-	Scope string
-	Key   string
+	Scope   string
+	OwnerID string
+	Key     string
 }
 
 type GetKeyRow struct {
@@ -61,7 +74,7 @@ type GetKeyRow struct {
 }
 
 func (q *Queries) GetKey(ctx context.Context, arg GetKeyParams) (GetKeyRow, error) {
-	row := q.db.QueryRow(ctx, getKey, arg.Scope, arg.Key)
+	row := q.db.QueryRow(ctx, getKey, arg.Scope, arg.OwnerID, arg.Key)
 	var i GetKeyRow
 	err := row.Scan(&i.RequestHash, &i.Response)
 	return i, err

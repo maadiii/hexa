@@ -10,6 +10,7 @@ import (
 
 type IdempotencyKey struct {
 	Scope       string
+	OwnerID     string
 	Key         string
 	RequestHash []byte
 	Response    []byte

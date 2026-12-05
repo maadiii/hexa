@@ -12,7 +12,7 @@ import (
 )
 
 func Wrap[I, O any](
-	s Store,
+	s Store, caller CallerFn,
 	scope string,
 	fn func(*hexa.Context, I) (O, error),
 	opts ...Option,
@@ -23,6 +23,11 @@ func Wrap[I, O any](
 	}
 
 	return func(ctx *hexa.Context, in I) (out O, err error) {
+		ownerID, ok := caller(ctx)
+		if !ok {
+			return out, errors.Unauthorized()
+		}
+
 		key := KeyFrom(ctx.Context)
 		if key == "" {
 			if cfg.optinal {
@@ -41,13 +46,13 @@ func Wrap[I, O any](
 			return out, err
 		}
 
-		claimed, err := s.Claim(ctx.Context, scope, key, hash)
+		claimed, err := s.Claim(ctx.Context, scope, ownerID, key, hash)
 		if err != nil {
 			return out, err
 		}
 
 		if !claimed {
-			return replay[O](ctx.Context, s, scope, key, hash)
+			return replay[O](ctx.Context, s, scope, ownerID, key, hash)
 		}
 
 		if out, err = fn(ctx, in); err != nil {
@@ -59,12 +64,12 @@ func Wrap[I, O any](
 			return out, errors.Wrap(err)
 		}
 
-		return out, s.Complete(ctx.Context, scope, key, raw)
+		return out, s.Complete(ctx.Context, scope, ownerID, key, raw)
 	}
 }
 
-func replay[O any](ctx context.Context, s Store, scope, key string, hash []byte) (out O, err error) {
-	rec, err := s.Load(ctx, scope, key)
+func replay[O any](ctx context.Context, s Store, scope, ownerID, key string, hash []byte) (out O, err error) {
+	rec, err := s.Load(ctx, scope, ownerID, key)
 	if err != nil {
 		return out, err
 	}

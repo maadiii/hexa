@@ -2,6 +2,8 @@ package idempotency
 
 import (
 	"context"
+
+	"github.com/maadiii/hexa"
 )
 
 type ctxKey struct{}
@@ -23,9 +25,9 @@ type Record struct {
 
 type Store interface {
 	// Claim: 'true' means this request has become the owner of the key, 'false' means the key has already been commited.
-	Claim(ctx context.Context, scope, key string, hash []byte) (bool, error)
-	Load(ctx context.Context, scope, key string) (Record, error)
-	Complete(ctx context.Context, scope, key string, response []byte) error
+	Claim(ctx context.Context, scope, ownerID, key string, hash []byte) (bool, error)
+	Load(ctx context.Context, scope, ownerID, key string) (Record, error)
+	Complete(ctx context.Context, scope, ownerID, key string, response []byte) error
 }
 
 type (
@@ -34,3 +36,5 @@ type (
 )
 
 func Optional() Option { return func(c *config) { c.optinal = true } }
+
+type CallerFn func(*hexa.Context) (string, bool)
