@@ -11,10 +11,10 @@ import (
 )
 
 type Password struct {
-	params Params
+	params *Params
 }
 
-func New(p Params) *Password {
+func New(p *Params) *Password {
 	return &Password{p}
 }
 

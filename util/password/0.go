@@ -36,7 +36,7 @@ var hashSlots = make(chan struct{}, runtime.GOMAXPROCS(0))
 // b64 is the PHC string format's base64: standard alphabet, no padding
 var b64 = base64.RawStdEncoding
 
-func derive(ctx context.Context, password string, salt []byte, params Params) ([]byte, error) {
+func derive(ctx context.Context, password string, salt []byte, params *Params) ([]byte, error) {
 	select {
 	case hashSlots <- struct{}{}:
 		defer func() { <-hashSlots }()
@@ -47,12 +47,13 @@ func derive(ctx context.Context, password string, salt []byte, params Params) ([
 	return argon2.IDKey([]byte(password), salt, params.Time, params.Memory, params.Threads, keyLen), nil
 }
 
-func decodeHash(encoded string) (p Params, salt []byte, key []byte, err error) {
+func decodeHash(encoded string) (p *Params, salt []byte, key []byte, err error) {
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" || parts[2] != fmt.Sprintf("v=%d", argon2.Version) {
 		return p, nil, nil, errMalformedHash
 	}
 
+	p = new(Params)
 	if _, err = fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &p.Memory, &p.Time, &p.Threads); err != nil {
 		return p, nil, nil, errMalformedHash
 	}
