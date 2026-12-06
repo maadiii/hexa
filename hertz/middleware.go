@@ -183,10 +183,8 @@ type Validator struct {
 	validator *validator.Validate
 }
 
-func SetValidator() config.Option {
-	vd := &Validator{
-		validator: validator.New(),
-	}
+func SetValidator(val *validator.Validate) config.Option {
+	vd := &Validator{validator: val}
 
 	return server.WithCustomValidatorFunc(func(r *protocol.Request, i any) error {
 		if err := vd.Validate(i); err != nil {
