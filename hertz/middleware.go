@@ -99,7 +99,6 @@ func AccessLog(logger *zap.Logger) app.HandlerFunc { //nolint
 			zap.String("method", string(rc.Method())),
 			zap.String("path", string(rc.URI().Path())),
 			zap.String("request_id", ctx.RequestID),
-			zap.String("user_id", ctx.Identity.UserID),
 			zap.String("client_ip", rc.ClientIP()),
 		)
 		ctx.Logger = base
@@ -113,6 +112,7 @@ func AccessLog(logger *zap.Logger) app.HandlerFunc { //nolint
 		}
 
 		fields := []zap.Field{
+			zap.String("user_id", ctx.Identity.UserID),
 			zap.String("route", rc.FullPath()),
 			zap.Int("status", status),
 			zap.Duration("latency", time.Since(start)),
