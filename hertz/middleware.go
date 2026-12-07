@@ -20,9 +20,9 @@ import (
 	"go.uber.org/zap"
 )
 
-// SetContext use &hexa.Context{} as context.Context in all middleware and handler funcs if
+// Context use &hexa.Context{} as context.Context in all middleware and handler funcs if
 // be called at first server.Use as middleware.
-func SetContext(c context.Context, rc *app.RequestContext) {
+func Context(c context.Context, rc *app.RequestContext) {
 	c = &hexa.Context{Context: c}
 
 	rc.Next(c)
@@ -40,54 +40,55 @@ func NoRouteAndNoMethod(s *server.Hertz) {
 	})
 }
 
-func SimpleRequestId() app.HandlerFunc { //nolint
-	return func(c context.Context, rc *app.RequestContext) {
-		reqId := rc.GetHeader("X-Request-Id")
+func SimpleRequestId(c context.Context, rc *app.RequestContext) { //nolint
+	reqId := rc.GetHeader("X-Request-Id")
 
-		err := errors.WrapCK(nil, errors.CodeBadRequest, "invalid request id")
-		if len(reqId) > 64 { //nolint
+	err := errors.WrapCK(nil, errors.CodeBadRequest, "invalid request id")
+	if len(reqId) > 64 { //nolint
+		_ = rc.AbortWithError(http.StatusBadRequest, err)
+
+		return
+	}
+
+	if len(reqId) == 0 {
+		reqId := rand.Text()
+		rc.Request.SetHeader("X-Request-Id", reqId)
+		rc.Header("X-Request-Id", reqId)
+		ctx, _ := c.(*hexa.Context)
+		ctx.RequestID = reqId
+
+		rc.Next(c)
+
+		return
+	}
+
+	for i := range reqId {
+		ch := reqId[i]
+
+		switch {
+		case ch >= 'a' && ch <= 'z':
+		case ch >= 'A' && ch <= 'Z':
+		case ch >= '0' && ch <= '9':
+		case ch == '-' || ch == '_':
+		default:
+			id := string(reqId)
+			rc.Request.SetHeader("X-Request-Id", id)
+			rc.Header("X-Request-Id", id)
+			ctx, _ := c.(*hexa.Context)
+			ctx.RequestID = id
 			_ = rc.AbortWithError(http.StatusBadRequest, err)
 
 			return
 		}
-
-		if len(reqId) == 0 {
-			reqId := rand.Text()
-			rc.Request.SetHeader("X-Request-Id", reqId)
-			ctx, _ := c.(*hexa.Context)
-			ctx.RequestID = reqId
-
-			rc.Next(c)
-
-			return
-		}
-
-		for i := range reqId {
-			ch := reqId[i]
-
-			switch {
-			case ch >= 'a' && ch <= 'z':
-			case ch >= 'A' && ch <= 'Z':
-			case ch >= '0' && ch <= '9':
-			case ch == '-' || ch == '_':
-			default:
-				id := string(reqId)
-				rc.Request.SetHeader("X-Request-Id", id)
-				ctx, _ := c.(*hexa.Context)
-				ctx.RequestID = id
-				_ = rc.AbortWithError(http.StatusBadRequest, err)
-
-				return
-			}
-		}
-
-		id := string(reqId)
-		rc.Request.SetHeader("X-Request-Id", id)
-		ctx, _ := c.(*hexa.Context)
-		ctx.RequestID = id
-
-		rc.Next(ctx)
 	}
+
+	id := string(reqId)
+	rc.Request.SetHeader("X-Request-Id", id)
+	rc.Header("X-Request-Id", id)
+	ctx, _ := c.(*hexa.Context)
+	ctx.RequestID = id
+
+	rc.Next(ctx)
 }
 
 func AccessLog(logger *zap.Logger) app.HandlerFunc { //nolint
@@ -148,35 +149,33 @@ func AccessLog(logger *zap.Logger) app.HandlerFunc { //nolint
 	}
 }
 
-func Idempotent() app.HandlerFunc {
-	return func(c context.Context, rc *app.RequestContext) {
-		k := string(rc.GetHeader("Idempotency-Key"))
-		if k == "" {
-			err := errors.WrapCK(
-				nil, errors.CodeBadRequest, "required Idempotency-Key header",
-			)
+func Idempotent(c context.Context, rc *app.RequestContext) {
+	k := string(rc.GetHeader("Idempotency-Key"))
+	if k == "" {
+		err := errors.WrapCK(
+			nil, errors.CodeBadRequest, "required Idempotency-Key header",
+		)
 
-			_ = rc.AbortWithError(errors.StatusOf(err), err)
+		_ = rc.AbortWithError(errors.StatusOf(err), err)
 
-			return
-		}
-
-		if len(k) > 255 { //nolint
-			err := errors.WrapCK(
-				nil, errors.CodeBadRequest, "invalid Idempotency-Key header",
-			)
-
-			_ = rc.AbortWithError(errors.StatusOf(err), err)
-
-			return
-
-		}
-
-		hc, _ := c.(*hexa.Context)
-		hc.IdempotencyKey = k
-
-		rc.Next(c)
+		return
 	}
+
+	if len(k) > 255 { //nolint
+		err := errors.WrapCK(
+			nil, errors.CodeBadRequest, "invalid Idempotency-Key header",
+		)
+
+		_ = rc.AbortWithError(errors.StatusOf(err), err)
+
+		return
+
+	}
+
+	hc, _ := c.(*hexa.Context)
+	hc.IdempotencyKey = k
+
+	rc.Next(c)
 }
 
 type Validator struct {
