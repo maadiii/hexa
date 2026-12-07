@@ -2,7 +2,6 @@ package hertz
 
 import (
 	"context"
-	"crypto/rand"
 	"net"
 	"net/http"
 	"time"
@@ -50,18 +49,6 @@ func SimpleRequestId(c context.Context, rc *app.RequestContext) { //nolint
 		return
 	}
 
-	if len(reqId) == 0 {
-		reqId := rand.Text()
-		rc.Request.SetHeader("X-Request-Id", reqId)
-		rc.Header("X-Request-Id", reqId)
-		ctx, _ := c.(*hexa.Context)
-		ctx.RequestID = reqId
-
-		rc.Next(c)
-
-		return
-	}
-
 	for i := range reqId {
 		ch := reqId[i]
 
@@ -71,11 +58,11 @@ func SimpleRequestId(c context.Context, rc *app.RequestContext) { //nolint
 		case ch >= '0' && ch <= '9':
 		case ch == '-' || ch == '_':
 		default:
-			id := string(reqId)
-			rc.Request.SetHeader("X-Request-Id", id)
-			rc.Header("X-Request-Id", id)
-			ctx, _ := c.(*hexa.Context)
-			ctx.RequestID = id
+			// id := string(reqId)
+			// rc.Request.SetHeader("X-Request-Id", id)
+			// rc.Header("X-Request-Id", id)
+			// ctx, _ := c.(*hexa.Context)
+			// ctx.RequestID = id
 			_ = rc.AbortWithError(http.StatusBadRequest, err)
 
 			return
