@@ -32,44 +32,40 @@ func Recover(logger *zap.Logger) grpc.UnaryServerInterceptor {
 	}
 }
 
-func ContextInterceptor() grpc.UnaryServerInterceptor {
-	return func(
-		ctx context.Context,
-		req any,
-		_ *grpc.UnaryServerInfo,
-		handler grpc.UnaryHandler,
-	) (any, error) {
-		return handler(&hexa.Context{Context: ctx}, req)
-	}
+func ContextInterceptor(
+	ctx context.Context,
+	req any,
+	_ *grpc.UnaryServerInfo,
+	handler grpc.UnaryHandler,
+) (any, error) {
+	return handler(&hexa.Context{Context: ctx}, req)
 }
 
-func RequestIDInterceptor() grpc.UnaryServerInterceptor {
-	return func(
-		ctx context.Context,
-		req any,
-		_ *grpc.UnaryServerInfo,
-		handler grpc.UnaryHandler,
-	) (any, error) {
-		hc, ok := ctx.(*hexa.Context)
-		if !ok {
-			return handler(ctx, req)
-		}
-
-		md, _ := metadata.FromIncomingContext(ctx)
-		id := first(md, mdRequestID)
-
-		if !validRequestID(id) {
-			return nil, errors.ToGRPC(
-				errors.WrapCK(nil, errors.CodeBadRequest, "invalid request id"),
-			)
-		}
-
-		id = rand.Text()
-		hc.RequestID = id
-		_ = grpc.SetHeader(hc, metadata.Pairs(mdRequestID, id))
-
-		return handler(hc, req)
+func RequestIDInterceptor(
+	ctx context.Context,
+	req any,
+	_ *grpc.UnaryServerInfo,
+	handler grpc.UnaryHandler,
+) (any, error) {
+	hc, ok := ctx.(*hexa.Context)
+	if !ok {
+		return handler(ctx, req)
 	}
+
+	md, _ := metadata.FromIncomingContext(ctx)
+	id := first(md, mdRequestID)
+
+	if !validRequestID(id) {
+		return nil, errors.ToGRPC(
+			errors.WrapCK(nil, errors.CodeBadRequest, "invalid request id"),
+		)
+	}
+
+	id = rand.Text()
+	hc.RequestID = id
+	_ = grpc.SetHeader(hc, metadata.Pairs(mdRequestID, id))
+
+	return handler(hc, req)
 }
 
 func AccessLogInterceptor(logger *zap.Logger) grpc.UnaryServerInterceptor {
