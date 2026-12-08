@@ -20,16 +20,19 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func Recover(logger *zap.Logger) grpc.UnaryServerInterceptor {
-	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (resp any, err error) {
-		defer func() {
-			if r := recover(); r != nil {
-				err = fmt.Errorf("%s\n%s", r, debug.Stack())
-			}
-		}()
+func Recover(
+	ctx context.Context,
+	req any,
+	info *grpc.UnaryServerInfo,
+	handler grpc.UnaryHandler,
+) (resp any, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%s\n%s", r, debug.Stack())
+		}
+	}()
 
-		return handler(ctx, req)
-	}
+	return handler(ctx, req)
 }
 
 func ContextInterceptor(
