@@ -119,17 +119,24 @@ func AccessLogInterceptor(logger *zap.Logger) grpc.UnaryServerInterceptor {
 	}
 }
 
-func IdempotentInterceptor(required map[string]bool) grpc.UnaryServerInterceptor {
+func Idempotent[
+	GI, GO, SI, SO any,
+	M Mapper[GI, GO, SI, SO],
+	SVC func(*hexa.Context, SI) (SO, error),
+](
+	fn func(
+		any,
+		context.Context,
+		func(any) error,
+		grpc.UnaryServerInterceptor,
+	) (any, error),
+) grpc.UnaryServerInterceptor {
 	return func(
 		ctx context.Context,
 		req any,
 		info *grpc.UnaryServerInfo,
 		handler grpc.UnaryHandler,
 	) (any, error) {
-		if !required[info.FullMethod] {
-			return handler(ctx, req)
-		}
-
 		md, _ := metadata.FromIncomingContext(ctx)
 		k := first(md, mdIdempotencyKey)
 
