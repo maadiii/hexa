@@ -3,7 +3,9 @@ package grcpx
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"net"
+	"runtime/debug"
 	"time"
 
 	"buf.build/go/protovalidate"
@@ -17,6 +19,18 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
+
+func Recover(logger *zap.Logger) grpc.UnaryServerInterceptor {
+	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (resp any, err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				err = fmt.Errorf("%s\n%s", r, debug.Stack())
+			}
+		}()
+
+		return handler(ctx, req)
+	}
+}
 
 func ContextInterceptor() grpc.UnaryServerInterceptor {
 	return func(

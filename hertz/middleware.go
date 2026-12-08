@@ -2,8 +2,10 @@ package hertz
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
+	"runtime/debug"
 	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
@@ -134,6 +136,18 @@ func AccessLog(logger *zap.Logger) app.HandlerFunc { //nolint
 			l.Info("request succeeded")
 		}
 	}
+}
+
+func Recover(c context.Context, rc *app.RequestContext) {
+	defer func() {
+		if r := recover(); r != nil {
+			err := fmt.Errorf("%s\n%s", r, debug.Stack())
+
+			_ = rc.AbortWithError(http.StatusInternalServerError, err)
+		}
+	}()
+
+	rc.Next(c)
 }
 
 func Idempotent(c context.Context, rc *app.RequestContext) {
