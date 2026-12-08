@@ -1,4 +1,4 @@
-package grcpx
+package grpcx
 
 import (
 	"context"
