@@ -91,6 +91,10 @@ func FromGRPC(err error) error {
 	return WrapCK(err, code, st.Message())
 }
 
+func Unauthenticated() error {
+	return WrapCK(nil, CodeUnauthorized, "unauthenticated")
+}
+
 var grpcCodes = map[Code]codes.Code{
 	CodeInternal:      codes.Internal,
 	CodeNotFound:      codes.NotFound,
