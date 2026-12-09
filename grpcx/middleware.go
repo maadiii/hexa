@@ -48,18 +48,25 @@ func Idempotent(mh grpc.MethodHandler) grpc.MethodHandler {
 		md, _ := metadata.FromIncomingContext(c)
 		k := first(md, mdIdempotencyKey)
 
+		var err error
 		switch {
 		case k == "":
-			return nil, errors.ToGRPC(errors.WrapCK(
+			err = errors.ToGRPC(errors.WrapCK(
 				nil, errors.CodeBadRequest, "required idempotency-key metadata",
 			))
 		case len(k) > maxIdemKeyLen:
-			return nil, errors.ToGRPC(errors.WrapCK(
+			err = errors.ToGRPC(errors.WrapCK(
 				nil, errors.CodeBadRequest, "invalid idempotency-key metadata",
 			))
 		}
+		if err != nil {
+			return errorHandler(err)(srv, c, dec, interceptor)
+		}
 
-		ctx := c.(*hexa.Context) //nolint
+		ctx, ok := c.(*hexa.Context) //nolint
+		if !ok {
+			ctx = &hexa.Context{Context: c}
+		}
 		ctx.IdempotencyKey = k
 
 		return mh(srv, ctx, dec, interceptor)
