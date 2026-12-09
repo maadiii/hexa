@@ -43,7 +43,7 @@ func RequestIDInterceptor(
 ) (any, error) {
 	ctx, ok := c.(*hexa.Context)
 	if !ok {
-		return handler(c, req)
+		ctx = &hexa.Context{Context: c}
 	}
 
 	md, _ := metadata.FromIncomingContext(c)
@@ -71,7 +71,7 @@ func AccessLogInterceptor(logger *zap.Logger) grpc.UnaryServerInterceptor {
 	) (any, error) {
 		ctx, ok := c.(*hexa.Context)
 		if !ok {
-			return handler(c, req)
+			ctx = &hexa.Context{Context: c}
 		}
 
 		base := logger.With(
@@ -190,8 +190,6 @@ func first(md metadata.MD, key string) string {
 }
 
 const (
-	mdRequestID      = "x-request-id"
-	mdIdempotencyKey = "idempotency-key"
-	maxRequestIDLen  = 64
-	maxIdemKeyLen    = 255
+	mdRequestID     = "x-request-id"
+	maxRequestIDLen = 64
 )
