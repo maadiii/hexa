@@ -93,6 +93,10 @@ func AccessLogInterceptor(logger *zap.Logger) grpc.UnaryServerInterceptor {
 
 		if err != nil {
 			fields = append(fields, zap.Error(err))
+			st, ok := status.FromError(err)
+			if ok && len(st.Details()) > 0 {
+				fields = append(fields, zap.Any("errorVerbose", st.Details()[0]))
+			}
 		}
 
 		l := base.With(fields...)
@@ -107,32 +111,6 @@ func AccessLogInterceptor(logger *zap.Logger) grpc.UnaryServerInterceptor {
 		}
 
 		return resp, err
-	}
-}
-
-func Idempotent(mh grpc.MethodHandler) grpc.MethodHandler {
-	return func(
-		srv any, c context.Context, dec func(any) error,
-		interceptor grpc.UnaryServerInterceptor,
-	) (any, error) {
-		md, _ := metadata.FromIncomingContext(c)
-		k := first(md, mdIdempotencyKey)
-
-		switch {
-		case k == "":
-			return nil, errors.ToGRPC(errors.WrapCK(
-				nil, errors.CodeBadRequest, "required idempotency-key metadata",
-			))
-		case len(k) > maxIdemKeyLen:
-			return nil, errors.ToGRPC(errors.WrapCK(
-				nil, errors.CodeBadRequest, "invalid idempotency-key metadata",
-			))
-		}
-
-		ctx := c.(*hexa.Context) //nolint
-		ctx.IdempotencyKey = k
-
-		return mh(srv, ctx, dec, interceptor)
 	}
 }
 
