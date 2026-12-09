@@ -19,10 +19,15 @@ func H[
 ) (any, error) {
 	return func(
 		srv any,
-		ctx context.Context,
+		c context.Context,
 		dec func(any) error,
 		interceptor grpc.UnaryServerInterceptor,
 	) (any, error) {
+		ctx, ok := c.(*hexa.Context)
+		if !ok {
+			ctx = &hexa.Context{Context: c}
+		}
+
 		in := new(GI)
 		if err := dec(in); err != nil {
 			return nil, err

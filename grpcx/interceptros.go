@@ -35,27 +35,18 @@ func Recover(
 	return handler(ctx, req)
 }
 
-func ContextInterceptor(
-	ctx context.Context,
-	req any,
-	_ *grpc.UnaryServerInfo,
-	handler grpc.UnaryHandler,
-) (any, error) {
-	return handler(&hexa.Context{Context: ctx}, req)
-}
-
 func RequestIDInterceptor(
-	ctx context.Context,
+	c context.Context,
 	req any,
 	_ *grpc.UnaryServerInfo,
 	handler grpc.UnaryHandler,
 ) (any, error) {
-	hc, ok := ctx.(*hexa.Context)
+	ctx, ok := c.(*hexa.Context)
 	if !ok {
-		return handler(ctx, req)
+		return handler(c, req)
 	}
 
-	md, _ := metadata.FromIncomingContext(ctx)
+	md, _ := metadata.FromIncomingContext(c)
 	id := first(md, mdRequestID)
 
 	if !validRequestID(id) {
@@ -65,37 +56,37 @@ func RequestIDInterceptor(
 	}
 
 	id = rand.Text()
-	hc.RequestID = id
-	_ = grpc.SetHeader(hc, metadata.Pairs(mdRequestID, id))
+	ctx.RequestID = id
+	_ = grpc.SetHeader(ctx, metadata.Pairs(mdRequestID, id))
 
-	return handler(hc, req)
+	return handler(ctx, req)
 }
 
 func AccessLogInterceptor(logger *zap.Logger) grpc.UnaryServerInterceptor {
 	return func(
-		ctx context.Context,
+		c context.Context,
 		req any,
 		info *grpc.UnaryServerInfo,
 		handler grpc.UnaryHandler,
 	) (any, error) {
-		hc, ok := ctx.(*hexa.Context)
+		ctx, ok := c.(*hexa.Context)
 		if !ok {
-			return handler(ctx, req)
+			return handler(c, req)
 		}
 
 		base := logger.With(
 			zap.String("method", info.FullMethod),
-			zap.String("request_id", hc.RequestID),
-			zap.String("client_ip", peerIP(ctx)),
+			zap.String("request_id", ctx.RequestID),
+			zap.String("client_ip", peerIP(c)),
 		)
-		hc.Logger = base
+		ctx.Logger = base
 
 		start := time.Now()
-		resp, err := handler(hc, req)
+		resp, err := handler(ctx, req)
 
 		code := status.Code(err)
 		fields := []zap.Field{
-			zap.String("user_id", hc.Identity.UserID),
+			zap.String("user_id", ctx.Identity.UserID),
 			zap.String("grpc_code", code.String()),
 			zap.Duration("latency", time.Since(start)),
 		}
@@ -119,25 +110,12 @@ func AccessLogInterceptor(logger *zap.Logger) grpc.UnaryServerInterceptor {
 	}
 }
 
-func Idempotent[
-	GI, GO, SI, SO any,
-	M Mapper[GI, GO, SI, SO],
-	SVC func(*hexa.Context, SI) (SO, error),
-](
-	fn func(
-		any,
-		context.Context,
-		func(any) error,
-		grpc.UnaryServerInterceptor,
-	) (any, error),
-) grpc.UnaryServerInterceptor {
+func Idempotent(mh grpc.MethodHandler) grpc.MethodHandler {
 	return func(
-		ctx context.Context,
-		req any,
-		info *grpc.UnaryServerInfo,
-		handler grpc.UnaryHandler,
+		srv any, c context.Context, dec func(any) error,
+		interceptor grpc.UnaryServerInterceptor,
 	) (any, error) {
-		md, _ := metadata.FromIncomingContext(ctx)
+		md, _ := metadata.FromIncomingContext(c)
 		k := first(md, mdIdempotencyKey)
 
 		switch {
@@ -151,10 +129,10 @@ func Idempotent[
 			))
 		}
 
-		hc := ctx.(*hexa.Context) //nolint
-		hc.IdempotencyKey = k
+		ctx := c.(*hexa.Context) //nolint
+		ctx.IdempotencyKey = k
 
-		return handler(ctx, req)
+		return mh(srv, ctx, dec, interceptor)
 	}
 }
 
