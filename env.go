@@ -1,5 +1,4 @@
-// Package config reads service configuration from environment variables.
-package config
+package hexa
 
 import (
 	"fmt"
@@ -19,7 +18,7 @@ type Env struct {
 
 // New returns an Env that reads variables with lookup, which si os.LookupEnv
 // in a real service. Tests pass a function backed by a map.
-func New(lookup func(key string) (string, bool)) *Env {
+func NewEnv(lookup func(key string) (string, bool)) *Env {
 	return &Env{lookup: lookup}
 }
 

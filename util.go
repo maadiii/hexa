@@ -1,4 +1,4 @@
-package util
+package hexa
 
 func PtrOf[T comparable](v T) *T {
 	var zero T

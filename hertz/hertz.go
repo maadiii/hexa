@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/maadiii/hexa"
 )
 
 type Mapper[DI, DO, SI, SO any] interface {
@@ -16,7 +15,7 @@ type Mapper[DI, DO, SI, SO any] interface {
 func H[
 	DI, DO, SI, SO any,
 	M Mapper[DI, DO, SI, SO],
-	SVC func(*hexa.Context, SI) (SO, error),
+	SVC func(context.Context, SI) (SO, error),
 ](svc SVC, mp M, statusCode int) app.HandlerFunc {
 	return func(c context.Context, rc *app.RequestContext) {
 		di, err := bind[DI](rc)
@@ -24,9 +23,8 @@ func H[
 			return
 		}
 
-		ctx, _ := c.(*hexa.Context)
 		si := mp.ToDomain(di)
-		so, err := svc(ctx, si)
+		so, err := svc(c, si)
 		if err != nil {
 			_ = rc.Error(err)
 			rc.Abort()

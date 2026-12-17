@@ -16,18 +16,9 @@ import (
 	"github.com/cloudwego/hertz/pkg/protocol"
 	"github.com/go-playground/validator/v10"
 	"github.com/hertz-contrib/reverseproxy"
-	"github.com/maadiii/hexa"
 	"github.com/maadiii/hexa/errors"
 	"go.uber.org/zap"
 )
-
-// Context use &hexa.Context{} as context.Context in all middleware and handler funcs if
-// be called at first server.Use as middleware.
-func Context(c context.Context, rc *app.RequestContext) {
-	c = &hexa.Context{Context: c}
-
-	rc.Next(c)
-}
 
 func NoRouteAndNoMethod(s *server.Hertz) {
 	s.NoRoute(func(c context.Context, ctx *app.RequestContext) {
@@ -74,25 +65,25 @@ func SimpleRequestId(c context.Context, rc *app.RequestContext) { //nolint
 	id := string(reqId)
 	rc.Request.SetHeader("X-Request-Id", id)
 	rc.Header("X-Request-Id", id)
-	ctx, _ := c.(*hexa.Context)
-	ctx.RequestID = id
+	c = context.WithValue(c, requestIDCtxKey{}, id)
 
-	rc.Next(ctx)
+	rc.Next(c)
 }
 
-func AccessLog(logger *zap.Logger) app.HandlerFunc { //nolint
+func AccessLog(logger *zap.Logger, getUserIdFromContextFn GetUserIDFromContextFn) app.HandlerFunc { //nolint
 	return func(c context.Context, rc *app.RequestContext) {
-		ctx := c.(*hexa.Context) //nolint
+		reqId, _ := GetRequestIDFromContext(c)
 
 		base := logger.With(
 			zap.String("method", string(rc.Method())),
 			zap.String("path", string(rc.URI().Path())),
-			zap.String("request_id", ctx.RequestID),
+			zap.String("request_id", reqId),
 			zap.String("client_ip", rc.ClientIP()),
 		)
-		ctx.Logger = base
+
+		c = context.WithValue(c, loggerCtxKey{}, base)
 		start := time.Now()
-		rc.Next(ctx)
+		rc.Next(c)
 		status := rc.Response.StatusCode()
 
 		source := sourceSelf
@@ -101,7 +92,7 @@ func AccessLog(logger *zap.Logger) app.HandlerFunc { //nolint
 		}
 
 		fields := []zap.Field{
-			zap.String("user_id", ctx.Identity.UserID),
+			zap.String("user_id", getUserIdFromContextFn(c)),
 			zap.String("route", rc.FullPath()),
 			zap.Int("status", status),
 			zap.Duration("latency", time.Since(start)),
@@ -146,35 +137,6 @@ func Recover(c context.Context, rc *app.RequestContext) {
 			_ = rc.AbortWithError(http.StatusInternalServerError, err)
 		}
 	}()
-
-	rc.Next(c)
-}
-
-func Idempotent(c context.Context, rc *app.RequestContext) {
-	k := string(rc.GetHeader("Idempotency-Key"))
-	if k == "" {
-		err := errors.WrapCK(
-			nil, errors.CodeBadRequest, "required Idempotency-Key header",
-		)
-
-		_ = rc.AbortWithError(errors.StatusOf(err), err)
-
-		return
-	}
-
-	if len(k) > 255 { //nolint
-		err := errors.WrapCK(
-			nil, errors.CodeBadRequest, "invalid Idempotency-Key header",
-		)
-
-		_ = rc.AbortWithError(errors.StatusOf(err), err)
-
-		return
-
-	}
-
-	hc, _ := c.(*hexa.Context)
-	hc.IdempotencyKey = k
 
 	rc.Next(c)
 }
@@ -252,6 +214,28 @@ func Forward(target, serverName string, maxConnTimeout time.Duration) app.Handle
 		rp.ServeHTTP(c, rc)
 	}
 }
+
+type requestIDCtxKey struct{}
+
+func GetRequestIDFromContext(ctx context.Context) (string, bool) {
+	v := ctx.Value(requestIDCtxKey{})
+
+	reqId, ok := v.(string)
+
+	return reqId, ok
+}
+
+type loggerCtxKey struct{}
+
+func GetLoggerFromContext(ctx context.Context) (*zap.Logger, bool) {
+	l := ctx.Value(loggerCtxKey{})
+
+	logger, ok := l.(*zap.Logger)
+
+	return logger, ok
+}
+
+type GetUserIDFromContextFn func(ctx context.Context) string
 
 const (
 	keyErrorSource  = "log.error_source"

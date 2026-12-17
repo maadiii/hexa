@@ -6,10 +6,38 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 
+	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/maadiii/hexa/errors"
 	"github.com/maadiii/hexa/idempotency"
-	"github.com/maadiii/hexa/uow"
 )
+
+func Idempotency(c context.Context, rc *app.RequestContext) {
+	k := string(rc.GetHeader("Idempotency-Key"))
+	if k == "" {
+		err := errors.WrapCK(
+			nil, errors.CodeBadRequest, "required Idempotency-Key header",
+		)
+
+		_ = rc.AbortWithError(errors.StatusOf(err), err)
+
+		return
+	}
+
+	if len(k) > 255 { //nolint
+		err := errors.WrapCK(
+			nil, errors.CodeBadRequest, "invalid Idempotency-Key header",
+		)
+
+		_ = rc.AbortWithError(errors.StatusOf(err), err)
+
+		return
+
+	}
+
+	c = context.WithValue(c, idempKey{}, k)
+
+	rc.Next(c)
+}
 
 func Idempotent[I, O any]( //nolint
 	s IdempotencyStore, caller IdempotencyCallerFn,
@@ -76,7 +104,12 @@ func Idempotent[I, O any]( //nolint
 	}
 }
 
-func replay[O any](ctx context.Context, s IdempotencyStore, scope, ownerID, key string, hash []byte) (out O, err error) {
+func replay[O any](
+	ctx context.Context,
+	s IdempotencyStore,
+	scope, ownerID, key string,
+	hash []byte,
+) (out O, err error) {
 	rec, err := s.Load(ctx, scope, ownerID, key)
 	if err != nil {
 		return out, err
@@ -127,11 +160,9 @@ func OptionalIdempotency() IdempotencyOption { return func(c *idemConfig) { c.op
 
 type IdempotencyCallerFn func(context.Context) (string, bool)
 
-type idempKey struct{}
-
 type idemPgStore struct{ q idempotency.Querier }
 
-func NewPgStore(dbtx uow.DBTX) IdempotencyStore { return &idemPgStore{idempotency.New(dbtx)} }
+func NewPgStore(dbtx DBTX) IdempotencyStore { return &idemPgStore{idempotency.New(dbtx)} }
 
 func (p *idemPgStore) Claim(ctx context.Context, scope, ownerID, key string, hash []byte) (bool, error) {
 	n, err := p.q.ClaimKey(ctx, idempotency.ClaimKeyParams{Scope: scope, OwnerID: ownerID, Key: key, RequestHash: hash})
@@ -159,3 +190,5 @@ func (p *idemPgStore) Complete(ctx context.Context, scope, ownerID, key string, 
 
 	return nil
 }
+
+type idempKey struct{}
