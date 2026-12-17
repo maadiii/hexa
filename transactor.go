@@ -125,13 +125,13 @@ func InTx(ctx context.Context) bool {
 	return ok && tx != nil
 }
 
-type Pgx struct {
+type PgxTx struct {
 	pool       *pgxpool.Pool
 	maxRetries int
 }
 
-func NewPgx(pool *pgxpool.Pool, opts ...PgxOption) *Pgx {
-	p := &Pgx{pool, 3}
+func NewPgx(pool *pgxpool.Pool, opts ...PgxTxOption) *PgxTx {
+	p := &PgxTx{pool, 3}
 	for _, o := range opts {
 		o(p)
 	}
@@ -139,7 +139,7 @@ func NewPgx(pool *pgxpool.Pool, opts ...PgxOption) *Pgx {
 	return p
 }
 
-func (p *Pgx) Do(ctx context.Context, fn func(context.Context) error, opts ...TxOptions) error {
+func (p *PgxTx) Do(ctx context.Context, fn func(context.Context) error, opts ...TxOptions) error {
 	if tx, ok := ctx.Value(CtxTxKey{}).(pgx.Tx); ok && tx != nil {
 		return fn(ctx)
 	}
@@ -157,7 +157,7 @@ func (p *Pgx) Do(ctx context.Context, fn func(context.Context) error, opts ...Tx
 	}
 }
 
-func (p *Pgx) once(ctx context.Context, fn func(context.Context) error, txOpts pgx.TxOptions) (err error) {
+func (p *PgxTx) once(ctx context.Context, fn func(context.Context) error, txOpts pgx.TxOptions) (err error) {
 	tx, err := p.pool.BeginTx(ctx, txOpts)
 	if err != nil {
 		return
@@ -211,10 +211,10 @@ func backoff(ctx context.Context, attempt int) error {
 	}
 }
 
-type PgxOption func(*Pgx)
+type PgxTxOption func(*PgxTx)
 
 // WithMaxRetries: max retries of 40001 and 40P01
-func WithMaxRetries(n int) PgxOption { return func(p *Pgx) { p.maxRetries = n } }
+func WithMaxRetries(n int) PgxTxOption { return func(p *PgxTx) { p.maxRetries = n } }
 
 func convertPgxTxOptions(opts ...TxOptions) pgx.TxOptions {
 	if len(opts) == 0 {
