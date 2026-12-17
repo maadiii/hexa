@@ -5,7 +5,7 @@ sql:
     queries: ./idem.sql
     gen:
       go:
-        package: idemdb
-        out: ./idemdb
+        package: idempotency
+        out: .
         sql_package: pgx/v5
         emit_interface: true

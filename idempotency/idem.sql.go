@@ -3,7 +3,7 @@
 //   sqlc v1.31.1
 // source: idem.sql
 
-package idemdb
+package idempotency
 
 import (
 	"context"
