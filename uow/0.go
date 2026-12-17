@@ -8,16 +8,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/maadiii/hexa"
 )
 
 func Wrap[I, O any](
 	t Transactor,
-	fn func(*hexa.Context, I) (O, error),
+	fn func(context.Context, I) (O, error),
 	opts ...TxOptions,
-) func(*hexa.Context, I) (O, error) {
-	return func(ctx *hexa.Context, in I) (o O, err error) {
-		err = t.Do(ctx, func(ctx *hexa.Context) (e error) {
+) func(context.Context, I) (O, error) {
+	return func(ctx context.Context, in I) (o O, err error) {
+		err = t.Do(ctx, func(ctx context.Context) (e error) {
 			o, e = fn(ctx, in)
 
 			return
@@ -28,7 +27,7 @@ func Wrap[I, O any](
 }
 
 type Transactor interface {
-	Do(ctx *hexa.Context, fn func(*hexa.Context) error, opts ...TxOptions) error
+	Do(ctx context.Context, fn func(context.Context) error, opts ...TxOptions) error
 }
 
 type DBTX interface {

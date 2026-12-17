@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/maadiii/hexa"
 	"github.com/maadiii/hexa/errors"
 )
 
@@ -26,7 +25,7 @@ func NewPgx(pool *pgxpool.Pool, opts ...PgxOption) *Pgx {
 	return p
 }
 
-func (p *Pgx) Do(ctx *hexa.Context, fn func(*hexa.Context) error, opts ...TxOptions) error {
+func (p *Pgx) Do(ctx context.Context, fn func(context.Context) error, opts ...TxOptions) error {
 	if tx, ok := ctx.Value(CtxTxKey{}).(pgx.Tx); ok && tx != nil {
 		return fn(ctx)
 	}
@@ -44,15 +43,15 @@ func (p *Pgx) Do(ctx *hexa.Context, fn func(*hexa.Context) error, opts ...TxOpti
 	}
 }
 
-func (p *Pgx) once(ctx *hexa.Context, fn func(*hexa.Context) error, txOpts pgx.TxOptions) (err error) {
+func (p *Pgx) once(ctx context.Context, fn func(context.Context) error, txOpts pgx.TxOptions) (err error) {
 	tx, err := p.pool.BeginTx(ctx, txOpts)
 	if err != nil {
 		return
 	}
 
-	parent := ctx.Context
-	ctx.Context = context.WithValue(parent, CtxTxKey{}, tx)
-	defer func() { ctx.Context = parent }()
+	parent := ctx
+	ctx = context.WithValue(parent, CtxTxKey{}, tx)
+	defer func() { ctx = parent }()
 
 	defer func() {
 		if r := recover(); r != nil {
