@@ -14,18 +14,21 @@ import (
 )
 
 func Transactional[I, O any](
-	t Transactor,
 	fn func(context.Context, I) (O, error),
+) func(
+	t Transactor,
 	opts ...TxOptions,
 ) func(context.Context, I) (O, error) {
-	return func(ctx context.Context, in I) (o O, err error) {
-		err = t.Do(ctx, func(ctx context.Context) (e error) {
-			o, e = fn(ctx, in)
+	return func(t Transactor, opts ...TxOptions) func(context.Context, I) (O, error) {
+		return func(ctx context.Context, in I) (o O, err error) {
+			err = t.Do(ctx, func(ctx context.Context) (e error) {
+				o, e = fn(ctx, in)
+
+				return
+			}, opts...)
 
 			return
-		}, opts...)
-
-		return
+		}
 	}
 }
 

@@ -40,67 +40,73 @@ func Idempotency(c context.Context, rc *app.RequestContext) {
 }
 
 func Idempotent[I, O any]( //nolint
+	fn func(context.Context, I) (O, error),
+) func(
 	s IdempotencyStore, caller IdempotencyCallerFn,
 	scope string,
-	fn func(context.Context, I) (O, error),
 	opts ...IdempotencyOption,
 ) func(context.Context, I) (O, error) {
-	var cfg idemConfig
-	for _, o := range opts {
-		o(&cfg)
-	}
-
-	return func(ctx context.Context, in I) (out O, err error) {
-		ownerID, ok := caller(ctx)
-		if !ok {
-			return out, errors.Unauthorized()
+	return func(
+		s IdempotencyStore, caller IdempotencyCallerFn,
+		scope string, opts ...IdempotencyOption,
+	) func(context.Context, I) (O, error) {
+		var cfg idemConfig
+		for _, o := range opts {
+			o(&cfg)
 		}
 
-		v := ctx.Value(idempKey{})
-		idemoptencyKey, ok := v.(string)
-
-		if !ok || idemoptencyKey == "" {
-			if cfg.optinal {
-				return fn(ctx, in)
+		return func(ctx context.Context, in I) (out O, err error) {
+			ownerID, ok := caller(ctx)
+			if !ok {
+				return out, errors.Unauthorized()
 			}
 
-			return out, ErrKeyRequired
-		}
+			v := ctx.Value(idempKey{})
+			idemoptencyKey, ok := v.(string)
 
-		if !InTx(ctx) {
-			return out, ErrNoTransaction
-		}
+			if !ok || idemoptencyKey == "" {
+				if cfg.optinal {
+					return fn(ctx, in)
+				}
 
-		hash, err := fingerprint(in)
-		if err != nil {
-			return out, err
-		}
+				return out, ErrKeyRequired
+			}
 
-		claimed, err := s.Claim(
-			ctx, scope, ownerID, idemoptencyKey, hash,
-		)
-		if err != nil {
-			return out, err
-		}
+			if !InTx(ctx) {
+				return out, ErrNoTransaction
+			}
 
-		if !claimed {
-			return replay[O](
-				ctx, s, scope, ownerID, idemoptencyKey, hash,
+			hash, err := fingerprint(in)
+			if err != nil {
+				return out, err
+			}
+
+			claimed, err := s.Claim(
+				ctx, scope, ownerID, idemoptencyKey, hash,
+			)
+			if err != nil {
+				return out, err
+			}
+
+			if !claimed {
+				return replay[O](
+					ctx, s, scope, ownerID, idemoptencyKey, hash,
+				)
+			}
+
+			if out, err = fn(ctx, in); err != nil {
+				return out, err
+			}
+
+			raw, err := json.Marshal(out)
+			if err != nil {
+				return out, errors.Wrap(err)
+			}
+
+			return out, s.Complete(
+				ctx, scope, ownerID, idemoptencyKey, raw,
 			)
 		}
-
-		if out, err = fn(ctx, in); err != nil {
-			return out, err
-		}
-
-		raw, err := json.Marshal(out)
-		if err != nil {
-			return out, errors.Wrap(err)
-		}
-
-		return out, s.Complete(
-			ctx, scope, ownerID, idemoptencyKey, raw,
-		)
 	}
 }
 
