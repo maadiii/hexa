@@ -2,24 +2,17 @@ package grpcx
 
 import (
 	"context"
-
-	"github.com/maadiii/hexa"
 )
 
 func MapService[
 	GI, GO, SI, SO any,
 	M Mapper[GI, GO, SI, SO],
-	SVC func(*hexa.Context, SI) (SO, error),
+	SVC func(context.Context, SI) (SO, error),
 ](svc SVC, m M) func(context.Context, *GI) (*GO, error) {
 	return func(c context.Context, in *GI) (o *GO, err error) {
 		si := m.ToDomain(in)
 
-		ctx, ok := c.(*hexa.Context)
-		if !ok {
-			ctx = &hexa.Context{Context: c}
-		}
-
-		so, err := svc(ctx, si)
+		so, err := svc(c, si)
 		if err != nil {
 			return o, err
 		}

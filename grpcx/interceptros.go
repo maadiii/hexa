@@ -41,11 +41,6 @@ func RequestIDInterceptor(
 	_ *grpc.UnaryServerInfo,
 	handler grpc.UnaryHandler,
 ) (any, error) {
-	ctx, ok := c.(*hexa.Context)
-	if !ok {
-		ctx = &hexa.Context{Context: c}
-	}
-
 	md, _ := metadata.FromIncomingContext(c)
 	id := first(md, mdRequestID)
 
@@ -56,10 +51,10 @@ func RequestIDInterceptor(
 	}
 
 	id = rand.Text()
-	ctx.RequestID = id
-	_ = grpc.SetHeader(ctx, metadata.Pairs(mdRequestID, id))
+	c = context.WithValue(c, hexa.RequestIDCtxKey{}, id)
+	_ = grpc.SetHeader(c, metadata.Pairs(mdRequestID, id))
 
-	return handler(ctx, req)
+	return handler(c, req)
 }
 
 func AccessLogInterceptor(logger *zap.Logger) grpc.UnaryServerInterceptor {
@@ -69,24 +64,24 @@ func AccessLogInterceptor(logger *zap.Logger) grpc.UnaryServerInterceptor {
 		info *grpc.UnaryServerInfo,
 		handler grpc.UnaryHandler,
 	) (any, error) {
-		ctx, ok := c.(*hexa.Context)
-		if !ok {
-			ctx = &hexa.Context{Context: c}
-		}
+		reqId, _ := hexa.GetRequestIDFromContext(c)
 
 		base := logger.With(
 			zap.String("method", info.FullMethod),
-			zap.String("request_id", ctx.RequestID),
+			zap.String("request_id", reqId),
 			zap.String("client_ip", peerIP(c)),
 		)
-		ctx.Logger = base
+
+		c = context.WithValue(c, hexa.LoggerCtxKey{}, base)
+
+		userId, _ := c.Value(hexa.UserIDCtxKey{}).(string)
 
 		start := time.Now()
-		resp, err := handler(ctx, req)
+		resp, err := handler(c, req)
 
 		code := status.Code(err)
 		fields := []zap.Field{
-			zap.String("user_id", ctx.Identity.UserID),
+			zap.String("user_id", userId),
 			zap.String("grpc_code", code.String()),
 			zap.Duration("latency", time.Since(start)),
 		}

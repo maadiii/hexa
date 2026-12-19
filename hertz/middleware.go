@@ -16,6 +16,7 @@ import (
 	"github.com/cloudwego/hertz/pkg/protocol"
 	"github.com/go-playground/validator/v10"
 	"github.com/hertz-contrib/reverseproxy"
+	"github.com/maadiii/hexa"
 	"github.com/maadiii/hexa/errors"
 	"go.uber.org/zap"
 )
@@ -65,14 +66,14 @@ func SimpleRequestId(c context.Context, rc *app.RequestContext) { //nolint
 	id := string(reqId)
 	rc.Request.SetHeader("X-Request-Id", id)
 	rc.Header("X-Request-Id", id)
-	c = context.WithValue(c, requestIDCtxKey{}, id)
+	c = context.WithValue(c, hexa.RequestIDCtxKey{}, id)
 
 	rc.Next(c)
 }
 
-func AccessLog(logger *zap.Logger, getUserIdFromContextFn GetUserIDFromContextFn) app.HandlerFunc { //nolint
+func AccessLog(logger *zap.Logger, getUserIdFromContextFn hexa.GetUserIDFromContextFn) app.HandlerFunc { //nolint
 	return func(c context.Context, rc *app.RequestContext) {
-		reqId, _ := GetRequestIDFromContext(c)
+		reqId, _ := hexa.GetRequestIDFromContext(c)
 
 		base := logger.With(
 			zap.String("method", string(rc.Method())),
@@ -81,7 +82,7 @@ func AccessLog(logger *zap.Logger, getUserIdFromContextFn GetUserIDFromContextFn
 			zap.String("client_ip", rc.ClientIP()),
 		)
 
-		c = context.WithValue(c, loggerCtxKey{}, base)
+		c = context.WithValue(c, hexa.LoggerCtxKey{}, base)
 		start := time.Now()
 		rc.Next(c)
 		status := rc.Response.StatusCode()
@@ -214,28 +215,6 @@ func Forward(target, serverName string, maxConnTimeout time.Duration) app.Handle
 		rp.ServeHTTP(c, rc)
 	}
 }
-
-type requestIDCtxKey struct{}
-
-func GetRequestIDFromContext(ctx context.Context) (string, bool) {
-	v := ctx.Value(requestIDCtxKey{})
-
-	reqId, ok := v.(string)
-
-	return reqId, ok
-}
-
-type loggerCtxKey struct{}
-
-func GetLoggerFromContext(ctx context.Context) (*zap.Logger, bool) {
-	l := ctx.Value(loggerCtxKey{})
-
-	logger, ok := l.(*zap.Logger)
-
-	return logger, ok
-}
-
-type GetUserIDFromContextFn func(ctx context.Context) string
 
 const (
 	keyErrorSource  = "log.error_source"
