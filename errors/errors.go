@@ -234,7 +234,7 @@ func BadRequest(why string) error {
 }
 
 func AlreadyExists(what string) error {
-	return WrapCK(nil, CodeAlreadyExists, what)
+	return WrapCK(nil, CodeAlreadyExists, fmt.Sprintf("%s already exists", what))
 }
 
 func ExpectationFailed(why string) error {

@@ -56,9 +56,13 @@ func Idempotent[I, O any]( //nolint
 		}
 
 		return func(ctx context.Context, in I) (out O, err error) {
-			ownerID, ok := caller(ctx)
+			callerID, ok := caller(ctx)
 			if !ok {
-				return out, errors.Unauthorized()
+				if cfg.optinal {
+					return fn(ctx, in)
+				}
+
+				return out, ErrEmptyCaller
 			}
 
 			v := ctx.Value(idempKey{})
@@ -82,7 +86,7 @@ func Idempotent[I, O any]( //nolint
 			}
 
 			claimed, err := s.Claim(
-				ctx, scope, ownerID, idemoptencyKey, hash,
+				ctx, scope, callerID, idemoptencyKey, hash,
 			)
 			if err != nil {
 				return out, err
@@ -90,7 +94,7 @@ func Idempotent[I, O any]( //nolint
 
 			if !claimed {
 				return replay[O](
-					ctx, s, scope, ownerID, idemoptencyKey, hash,
+					ctx, s, scope, callerID, idemoptencyKey, hash,
 				)
 			}
 
@@ -104,7 +108,7 @@ func Idempotent[I, O any]( //nolint
 			}
 
 			return out, s.Complete(
-				ctx, scope, ownerID, idemoptencyKey, raw,
+				ctx, scope, callerID, idemoptencyKey, raw,
 			)
 		}
 	}
@@ -142,6 +146,7 @@ func fingerprint(in any) ([]byte, error) {
 var (
 	ErrKeyRequired   = errors.WrapCK(nil, errors.CodeBadRequest, "required idempotency key")
 	ErrKeyReused     = errors.WrapCK(nil, errors.CodeBadRequest, "reused idempotency key")
+	ErrEmptyCaller   = errors.WrapCK(nil, errors.CodeInternal, "empty caller")
 	ErrNoTransaction = errors.WrapCK(nil, errors.CodeInternal, "invalid transaction")
 )
 
