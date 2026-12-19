@@ -44,16 +44,14 @@ type DBTX interface {
 
 type CtxTxKey struct{}
 
-type CtxDB struct{ pool *pgxpool.Pool }
-
-func NewCtxDB(pool *pgxpool.Pool) CtxDB { return CtxDB{pool} }
+type CtxDB struct{ Pool *pgxpool.Pool }
 
 func (d CtxDB) pick(ctx context.Context) DBTX {
 	if tx, ok := ctx.Value(CtxTxKey{}).(pgx.Tx); ok && tx != nil {
 		return tx
 	}
 
-	return d.pool
+	return d.Pool
 }
 
 func (d CtxDB) Exec(ctx context.Context, q string, a ...any) (pgconn.CommandTag, error) {
@@ -133,7 +131,7 @@ type PgxTx struct {
 	maxRetries int
 }
 
-func NewPgx(pool *pgxpool.Pool, opts ...PgxTxOption) *PgxTx {
+func NewPgxTx(pool *pgxpool.Pool, opts ...PgxTxOption) *PgxTx {
 	p := &PgxTx{pool, 3}
 	for _, o := range opts {
 		o(p)

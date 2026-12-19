@@ -173,7 +173,7 @@ type IdempotencyCallerFn func(context.Context) (string, bool)
 
 type idemPgStore struct{ q idempotency.Querier }
 
-func NewPgStore(dbtx DBTX) IdempotencyStore { return &idemPgStore{idempotency.New(dbtx)} }
+func NewIdempotencyStore(dbtx DBTX) IdempotencyStore { return &idemPgStore{idempotency.New(dbtx)} }
 
 func (p *idemPgStore) Claim(ctx context.Context, scope, ownerID, key string, hash []byte) (bool, error) {
 	n, err := p.q.ClaimKey(ctx, idempotency.ClaimKeyParams{Scope: scope, OwnerID: ownerID, Key: key, RequestHash: hash})
