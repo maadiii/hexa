@@ -65,31 +65,16 @@ func lastCodedError(errs []*errors.Error) *Error {
 	return nil
 }
 
-func NotFound(what string) error {
-	return WrapCK(nil, CodeNotFound, fmt.Sprintf("%s not found", what))
-}
-
-func Unauthorized() error {
-	return WrapCK(nil, CodeUnauthorized, "unauthorized")
-}
-
-func Forbidden() error {
-	return WrapCK(nil, CodeForbidden, "forbidden")
-}
-
-func BadGateway(err error) error {
-	return WrapCK(err, CodeBadGateway, "bad gateway")
-}
-
 var statuses = map[Code]int{
-	CodeInternal:      http.StatusInternalServerError,
-	CodeNotFound:      http.StatusNotFound,
-	CodeAlreadyExists: http.StatusConflict,
-	CodeUnauthorized:  http.StatusUnauthorized,
-	CodeForbidden:     http.StatusForbidden,
-	CodeBadRequest:    http.StatusBadRequest,
-	CodeBadGateway:    http.StatusBadGateway,
-	CodeNotAllowed:    http.StatusMethodNotAllowed,
-	CodeToManyRequest: http.StatusTooManyRequests,
-	CodeConflict:      http.StatusConflict,
+	CodeInternal:          http.StatusInternalServerError,
+	CodeNotFound:          http.StatusNotFound,
+	CodeAlreadyExists:     http.StatusConflict,
+	CodeUnauthorized:      http.StatusUnauthorized,
+	CodeForbidden:         http.StatusForbidden,
+	CodeBadRequest:        http.StatusBadRequest,
+	CodeBadGateway:        http.StatusBadGateway,
+	CodeNotAllowed:        http.StatusMethodNotAllowed,
+	CodeToManyRequest:     http.StatusTooManyRequests,
+	CodeConflict:          http.StatusConflict,
+	CodeExpectationFailed: http.StatusExpectationFailed,
 }

@@ -199,6 +199,7 @@ const (
 	CodeNotAllowed
 	CodeToManyRequest
 	CodeConflict
+	CodeExpectationFailed
 )
 
 const internalKey = "INTERNAL"
@@ -210,4 +211,32 @@ func coded(err error) *Error {
 	}
 
 	return nil
+}
+
+func NotFound(what string) error {
+	return WrapCK(nil, CodeNotFound, fmt.Sprintf("%s not found", what))
+}
+
+func Unauthorized(why string) error {
+	return WrapCK(nil, CodeUnauthorized, why)
+}
+
+func Unauthenticated(why string) error {
+	return WrapCK(nil, CodeUnauthorized, why)
+}
+
+func Forbidden(why string) error {
+	return WrapCK(nil, CodeForbidden, why)
+}
+
+func BadRequest(why string) error {
+	return WrapCK(nil, CodeBadRequest, why)
+}
+
+func AlreadyExists(what string) error {
+	return WrapCK(nil, CodeAlreadyExists, what)
+}
+
+func ExpectationFailed(why string) error {
+	return WrapCK(nil, CodeExpectationFailed, why)
 }

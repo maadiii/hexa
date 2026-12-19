@@ -91,21 +91,18 @@ func FromGRPC(err error) error {
 	return WrapCK(err, code, st.Message())
 }
 
-func Unauthenticated() error {
-	return WrapCK(nil, CodeUnauthorized, "unauthenticated")
-}
-
 var grpcCodes = map[Code]codes.Code{
-	CodeInternal:      codes.Internal,
-	CodeNotFound:      codes.NotFound,
-	CodeAlreadyExists: codes.AlreadyExists,
-	CodeUnauthorized:  codes.Unauthenticated,
-	CodeForbidden:     codes.PermissionDenied,
-	CodeBadRequest:    codes.InvalidArgument,
-	CodeBadGateway:    codes.Unavailable,
-	CodeNotAllowed:    codes.Unimplemented,
-	CodeToManyRequest: codes.ResourceExhausted,
-	CodeConflict:      codes.Aborted,
+	CodeInternal:          codes.Internal,
+	CodeNotFound:          codes.NotFound,
+	CodeAlreadyExists:     codes.AlreadyExists,
+	CodeUnauthorized:      codes.Unauthenticated,
+	CodeForbidden:         codes.PermissionDenied,
+	CodeBadRequest:        codes.InvalidArgument,
+	CodeBadGateway:        codes.Unavailable,
+	CodeNotAllowed:        codes.Unimplemented,
+	CodeToManyRequest:     codes.ResourceExhausted,
+	CodeConflict:          codes.Aborted,
+	CodeExpectationFailed: codes.FailedPrecondition,
 }
 
 var fromGRPC = map[codes.Code]Code{
