@@ -17,7 +17,7 @@ type Password struct {
 	params *Params
 }
 
-func New(p *Params) *Password {
+func NewPassword(p *Params) *Password {
 	return &Password{p}
 }
 
