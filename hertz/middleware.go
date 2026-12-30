@@ -17,28 +17,26 @@ import (
 	"github.com/go-playground/validator/v10"
 	"github.com/hertz-contrib/reverseproxy"
 	"github.com/maadiii/hexa"
-	"github.com/maadiii/hexa/errors"
+	"github.com/maadiii/hexa/apperr"
+	"github.com/pkg/errors"
 	"go.uber.org/zap"
 )
 
 func NoRouteAndNoMethod(s *server.Hertz) {
 	s.NoRoute(func(c context.Context, ctx *app.RequestContext) {
-		_ = ctx.AbortWithError(http.StatusNotFound, errors.NotFound("route"))
+		ctx.AbortWithStatus(http.StatusNotFound)
 	})
 	s.NoMethod(func(c context.Context, ctx *app.RequestContext) {
-		_ = ctx.AbortWithError(
-			http.StatusMethodNotAllowed,
-			errors.WrapCK(nil, errors.CodeNotAllowed, "method"),
-		)
+		ctx.AbortWithStatus(http.StatusMethodNotAllowed)
 	})
 }
 
 func SimpleRequestId(c context.Context, rc *app.RequestContext) { //nolint
 	reqId := rc.GetHeader("X-Request-Id")
 
-	err := errors.WrapCK(nil, errors.CodeBadRequest, "invalid request id")
+	err := errors.New("invalid request id")
 	if len(reqId) > 64 { //nolint
-		_ = rc.AbortWithError(http.StatusBadRequest, err)
+		_ = rc.AbortWithError(http.StatusBadRequest, apperr.BadRequest(err))
 
 		return
 	}
@@ -47,16 +45,12 @@ func SimpleRequestId(c context.Context, rc *app.RequestContext) { //nolint
 		ch := reqId[i]
 
 		switch {
-		case ch >= 'a' && ch <= 'z':
-		case ch >= 'A' && ch <= 'Z':
-		case ch >= '0' && ch <= '9':
-		case ch == '-' || ch == '_':
+		case ch >= 'a' && ch <= 'z',
+			ch >= 'A' && ch <= 'Z',
+			ch >= '0' && ch <= '9',
+			ch == '-' || ch == '_':
 		default:
-			// id := string(reqId)
-			// rc.Request.SetHeader("X-Request-Id", id)
-			// rc.Header("X-Request-Id", id)
-			// ctx, _ := c.(*hexa.Context)
-			// ctx.RequestID = id
+			rc.Header("X-Request-Id", string(reqId))
 			_ = rc.AbortWithError(http.StatusBadRequest, err)
 
 			return
@@ -151,7 +145,7 @@ func SetValidator(val *validator.Validate) config.Option {
 
 	return server.WithCustomValidatorFunc(func(r *protocol.Request, i any) error {
 		if err := vd.Validate(i); err != nil {
-			return errors.WrapCK(err, errors.CodeBadRequest, "invalid request")
+			return apperr.BadRequest(errors.New("invalid request"))
 		}
 
 		return nil
@@ -166,7 +160,7 @@ func Forward(target, serverName string, maxConnTimeout time.Duration) app.Handle
 	return func(c context.Context, rc *app.RequestContext) {
 		rp, err := reverseproxy.NewSingleHostReverseProxy(target)
 		if err != nil {
-			_ = rc.AbortWithError(http.StatusInternalServerError, errors.Wrap(err))
+			_ = rc.AbortWithError(http.StatusInternalServerError, errors.WithStack(err))
 
 			return
 		}
@@ -175,7 +169,7 @@ func Forward(target, serverName string, maxConnTimeout time.Duration) app.Handle
 
 		cli, err := client.NewClient(client.WithMaxConnWaitTimeout(maxConnTimeout))
 		if err != nil {
-			_ = rc.AbortWithError(http.StatusInternalServerError, errors.Wrap(err))
+			_ = rc.AbortWithError(http.StatusInternalServerError, errors.WithStack(err))
 
 			return
 		}
@@ -189,23 +183,20 @@ func Forward(target, serverName string, maxConnTimeout time.Duration) app.Handle
 			return nil
 		})
 		rp.SetErrorHandler(func(rc *app.RequestContext, err error) {
-			err = errors.Wrap(err)
+			err = errors.WithStack(err)
 			rc.Set(keyErrorSource, sourceTransport)
 
 			var netErr net.Error
 
 			switch {
-			case errors.Is(err, hertzErr.ErrTimeout):
-				fallthrough
-			case errors.Is(err, context.DeadlineExceeded):
-				fallthrough
-			case errors.As(err, &netErr) && netErr.Timeout():
+			case errors.Is(err, hertzErr.ErrTimeout),
+				errors.Is(err, context.DeadlineExceeded),
+				errors.As(err, &netErr) && netErr.Timeout():
 				_ = rc.AbortWithError(http.StatusGatewayTimeout, err)
 			case errors.Is(err, context.Canceled):
 				_ = rc.AbortWithError(499, err) //nolint:mnd
-			case errors.Is(err, hertzErr.ErrNoFreeConns):
-				fallthrough
-			case errors.Is(err, hertzErr.ErrConnectionClosed):
+			case errors.Is(err, hertzErr.ErrNoFreeConns),
+				errors.Is(err, hertzErr.ErrConnectionClosed):
 				_ = rc.AbortWithError(http.StatusServiceUnavailable, err)
 			default:
 				_ = rc.AbortWithError(http.StatusBadGateway, err)

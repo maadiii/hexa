@@ -5,30 +5,29 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"net/http"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/maadiii/hexa/errors"
 	"github.com/maadiii/hexa/idempotency"
+	"github.com/pkg/errors"
 )
 
 func Idempotency(c context.Context, rc *app.RequestContext) {
 	k := string(rc.GetHeader("Idempotency-Key"))
 	if k == "" {
-		err := errors.WrapCK(
-			nil, errors.CodeBadRequest, "required Idempotency-Key header",
+		rc.AbortWithStatusJSON(
+			http.StatusBadRequest,
+			map[string]string{"ERROR": "required Idempotency-Key header"},
 		)
-
-		_ = rc.AbortWithError(errors.StatusOf(err), err)
 
 		return
 	}
 
 	if len(k) > 255 { //nolint
-		err := errors.WrapCK(
-			nil, errors.CodeBadRequest, "invalid Idempotency-Key header",
+		rc.AbortWithStatusJSON(
+			http.StatusBadRequest,
+			map[string]string{"ERROR": "invalid Idempotency-Key header"},
 		)
-
-		_ = rc.AbortWithError(errors.StatusOf(err), err)
 
 		return
 
@@ -104,7 +103,7 @@ func Idempotent[I, O any]( //nolint
 
 			raw, err := json.Marshal(out)
 			if err != nil {
-				return out, errors.Wrap(err)
+				return out, errors.WithStack(err)
 			}
 
 			return out, s.Complete(
@@ -136,7 +135,7 @@ func replay[O any](
 func fingerprint(in any) ([]byte, error) {
 	b, err := json.Marshal(in)
 	if err != nil {
-		return nil, errors.Wrap(err)
+		return nil, errors.WithStack(err)
 	}
 	h := sha256.Sum256(b)
 
@@ -144,10 +143,10 @@ func fingerprint(in any) ([]byte, error) {
 }
 
 var (
-	ErrKeyRequired   = errors.WrapCK(nil, errors.CodeBadRequest, "required idempotency key")
-	ErrKeyReused     = errors.WrapCK(nil, errors.CodeBadRequest, "reused idempotency key")
-	ErrEmptyCaller   = errors.WrapCK(nil, errors.CodeInternal, "empty caller")
-	ErrNoTransaction = errors.WrapCK(nil, errors.CodeInternal, "invalid transaction")
+	ErrKeyRequired   = errors.New("required idempotency key")
+	ErrKeyReused     = errors.New("reused idempotency key")
+	ErrEmptyCaller   = errors.New("empty caller")
+	ErrNoTransaction = errors.New("invalid transaction")
 )
 
 type idemRecord struct {
@@ -178,7 +177,7 @@ func NewIdempotencyStore(dbtx DBTX) IdempotencyStore { return &idemPgStore{idemp
 func (p *idemPgStore) Claim(ctx context.Context, scope, ownerID, key string, hash []byte) (bool, error) {
 	n, err := p.q.ClaimKey(ctx, idempotency.ClaimKeyParams{Scope: scope, OwnerID: ownerID, Key: key, RequestHash: hash})
 	if err != nil {
-		err = errors.Wrap(err)
+		err = errors.WithStack(err)
 	}
 
 	return n == 1, err
@@ -187,7 +186,7 @@ func (p *idemPgStore) Claim(ctx context.Context, scope, ownerID, key string, has
 func (p *idemPgStore) Load(ctx context.Context, scope, ownerID, key string) (idemRecord, error) {
 	r, err := p.q.GetKey(ctx, idempotency.GetKeyParams{Scope: scope, OwnerID: ownerID, Key: key})
 	if err != nil {
-		return idemRecord{}, errors.Wrap(err)
+		return idemRecord{}, errors.WithStack(err)
 	}
 
 	return idemRecord{Hash: r.RequestHash, Response: r.Response}, nil
@@ -196,7 +195,7 @@ func (p *idemPgStore) Load(ctx context.Context, scope, ownerID, key string) (ide
 func (p *idemPgStore) Complete(ctx context.Context, scope, ownerID, key string, resp []byte) error {
 	err := p.q.CompleteKey(ctx, idempotency.CompleteKeyParams{Scope: scope, OwnerID: ownerID, Key: key, Response: resp})
 	if err != nil {
-		return errors.Wrap(err)
+		return errors.WithStack(err)
 	}
 
 	return nil

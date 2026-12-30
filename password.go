@@ -9,7 +9,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/maadiii/hexa/errors"
+	"github.com/pkg/errors"
 	"golang.org/x/crypto/argon2"
 )
 
@@ -25,7 +25,7 @@ func (p *Password) Hash(ctx context.Context, password string) (string, error) {
 	salt := make([]byte, saltLen)
 	_, err := rand.Read(salt)
 	if err != nil {
-		return "", errors.Wrap(err)
+		return "", err
 	}
 
 	key, err := derive(ctx, password, salt, p.params)
@@ -70,7 +70,7 @@ const (
 	keyLen  = 32 // bytes
 )
 
-var errMalformedHash = errors.WrapCK(nil, errors.CodeBadRequest, "malformed password hash")
+var ErrMalformedHash = errors.New("malformed password hash")
 
 // hashSlots limits how many hashes run at one. Each one holds 64 MiB, so a
 // burst of logins waits here, instead of running us out of memory
@@ -93,22 +93,22 @@ func derive(ctx context.Context, password string, salt []byte, params *Params) (
 func decodeHash(encoded string) (p *Params, salt []byte, key []byte, err error) {
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" || parts[2] != fmt.Sprintf("v=%d", argon2.Version) {
-		return p, nil, nil, errMalformedHash
+		return p, nil, nil, ErrMalformedHash
 	}
 
 	p = new(Params)
 	if _, err = fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &p.Memory, &p.Time, &p.Threads); err != nil {
-		return p, nil, nil, errMalformedHash
+		return p, nil, nil, ErrMalformedHash
 	}
 
 	salt, err = b64.DecodeString(parts[4])
 	if err != nil {
-		return p, nil, nil, errMalformedHash
+		return p, nil, nil, ErrMalformedHash
 	}
 
 	key, err = b64.DecodeString(parts[5])
 	if err != nil || len(key) == 0 {
-		return p, nil, nil, errMalformedHash
+		return p, nil, nil, ErrMalformedHash
 	}
 
 	return p, salt, key, nil

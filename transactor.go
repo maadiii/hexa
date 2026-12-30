@@ -2,6 +2,7 @@ package hexa
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"strconv"
@@ -10,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/maadiii/hexa/errors"
 )
 
 func Transactional[I, O any](
@@ -163,23 +163,13 @@ func (p *PgxTx) once(ctx context.Context, fn func(context.Context) error, txOpts
 	if err != nil {
 		return
 	}
+	defer rollback(tx)
 
 	parent := ctx
 	ctx = context.WithValue(parent, CtxTxKey{}, tx)
 	defer func() { ctx = parent }()
 
-	defer func() {
-		if r := recover(); r != nil {
-			_ = rollback(tx)
-			panic(r)
-		}
-	}()
-
 	if err = fn(ctx); err != nil {
-		if rbErr := rollback(tx); rbErr != nil {
-			return errors.Join(err, rbErr)
-		}
-
 		return err
 	}
 
