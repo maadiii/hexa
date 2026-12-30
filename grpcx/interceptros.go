@@ -10,7 +10,6 @@ import (
 
 	"buf.build/go/protovalidate"
 	"github.com/maadiii/hexa"
-	"github.com/maadiii/hexa/errors"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -45,9 +44,7 @@ func RequestIDInterceptor(
 	id := first(md, mdRequestID)
 
 	if !validRequestID(id) {
-		return nil, errors.ToGRPC(
-			errors.WrapCK(nil, errors.CodeBadRequest, "invalid request id"),
-		)
+		return nil, status.New(codes.InvalidArgument, "invalid request id").Err()
 	}
 
 	id = rand.Text()
@@ -122,9 +119,7 @@ func ProtoValidatorInterceptor(v protovalidate.Validator) grpc.UnaryServerInterc
 		}
 
 		if err := v.Validate(msg); err != nil {
-			return nil, errors.ToGRPC(
-				errors.WrapCK(err, errors.CodeBadRequest, "invalid request"),
-			)
+			return nil, status.New(codes.InvalidArgument, "invalid request").Err()
 		}
 
 		return handler(ctx, req)
@@ -164,10 +159,10 @@ func validRequestID(id string) bool { //nolint
 		ch := id[i]
 
 		switch {
-		case ch >= 'a' && ch <= 'z':
-		case ch >= 'A' && ch <= 'Z':
-		case ch >= '0' && ch <= '9':
-		case ch == '-' || ch == '_':
+		case ch >= 'a' && ch <= 'z',
+			ch >= 'A' && ch <= 'Z',
+			ch >= '0' && ch <= '9',
+			ch == '-' || ch == '_':
 		default:
 			return false
 		}
