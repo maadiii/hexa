@@ -33,7 +33,7 @@ func Idempotency(c context.Context, rc *app.RequestContext) {
 
 	}
 
-	c = context.WithValue(c, idempKey{}, k)
+	c = context.WithValue(c, IdempKey{}, k)
 
 	rc.Next(c)
 }
@@ -64,7 +64,7 @@ func Idempotent[I, O any]( //nolint
 				return out, ErrEmptyCaller
 			}
 
-			v := ctx.Value(idempKey{})
+			v := ctx.Value(IdempKey{})
 			idemoptencyKey, ok := v.(string)
 
 			if !ok || idemoptencyKey == "" {
@@ -201,4 +201,4 @@ func (p *idemPgStore) Complete(ctx context.Context, scope, ownerID, key string, 
 	return nil
 }
 
-type idempKey struct{}
+type IdempKey struct{}
